@@ -26,6 +26,7 @@ desktop/src-tauri/src/capture.rs
 desktop/src-tauri/src/capture_windows.cs
 desktop/src-tauri/src/detector.rs
 desktop/src-tauri/src/dsl.rs
+desktop/src-tauri/src/dsl_mini.rs
 desktop/src-tauri/src/main.rs
 desktop/src-tauri/src/files.rs
 src/pcb_point_detector/web/app.js

@@ -40,7 +40,7 @@ if(native){
 }
 '''
 p.write_text(s,encoding='utf8')
-p=target/'index.html';s=p.read_text(encoding='utf8').replace('PCB 焊盘标记','HileuPCBMarker').replace('</title>', '</title><link rel="stylesheet" href="/bench.css">').replace('0.6.1 · 本地保存','0.8.3 · 本地保存');p.write_text(s,encoding='utf8')
+p=target/'index.html';s=p.read_text(encoding='utf8').replace('PCB 焊盘标记','HileuPCBMarker').replace('</title>', '</title><link rel="stylesheet" href="/bench.css">').replace('0.6.1 · 本地保存','0.8.4 · 本地保存');p.write_text(s,encoding='utf8')
 print('Desktop frontend prepared')
 for script in ('dsl-meter.js','dsl-ui.js','footprints.js','photo-pins.js','bench.js','bench.css','device-catalog.js','repair-catalog.js','device-suggest.js','comparison.js','pcb-files.js'):
     shutil.copyfile(root/script,target/script)

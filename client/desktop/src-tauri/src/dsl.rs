@@ -12,11 +12,19 @@ struct Frames(Vec<u8>);
 impl Frames {
     // DSL 13.8: 7E, payload length, ASCII, folded checksum, 7F.
     fn feed(&mut self, input: &[u8], mut emit: impl FnMut(&str)) {
+        self.payloads(input, |s| {
+            if s == "OPEN" || s.bytes().all(|b| b.is_ascii_digit() || b".,+-".contains(&b)) {
+                emit(s);
+            }
+        });
+    }
+
+    fn payloads(&mut self, input: &[u8], mut emit: impl FnMut(&str)) {
         self.0.extend_from_slice(input);
         let mut i = 0;
         while i + 1 < self.0.len() {
             let n = self.0[i + 1] as usize;
-            if self.0[i] != 0x7e || !(1..=60).contains(&n) {
+            if self.0[i] != 0x7e || !(1..=64).contains(&n) {
                 i += 1;
                 continue;
             }
@@ -28,16 +36,14 @@ impl Frames {
                 i += 1;
                 continue;
             }
-            if let Ok(s) = std::str::from_utf8(data) {
-                if s == "OPEN" || s.bytes().all(|b| b.is_ascii_digit() || b".,+-".contains(&b)) {
-                    emit(s);
-                }
-            }
+            if let Ok(s) = std::str::from_utf8(data) { emit(s); }
             i += n + 4;
         }
         self.0.drain(..i);
     }
 }
+
+mod mini { include!("dsl_mini.rs"); }
 
 struct Worker(Arc<AtomicBool>, Option<thread::JoinHandle<()>>);
 impl Drop for Worker {
@@ -67,20 +73,42 @@ pub fn dsl_stop(state: tauri::State<'_, Dsl>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn dsl_start(state: tauri::State<'_, Dsl>, port: String, stream: Channel<Value>) -> Result<(), String> {
+pub fn dsl_start(state: tauri::State<'_, Dsl>, port: String, mode: Option<String>, stream: Channel<Value>) -> Result<(), String> {
+    let standalone=match mode.as_deref(){
+        None|Some("aqm")=>false,
+        Some("mini")=>true,
+        _=>return Err("未知 DSL 设备类型".into()),
+    };
     if !dsl_ports()?.contains(&port) { return Err("DSL 串口已不可用，请刷新".into()); }
     let mut slot = state.0.lock().map_err(|e| e.to_string())?;
     *slot = None;
-    let mut device = serialport::new(port, 921600).timeout(Duration::from_millis(80))
+    let settings = if standalone {
+        serialport::new(port,115200).data_bits(serialport::DataBits::Eight)
+            .parity(serialport::Parity::Even).stop_bits(serialport::StopBits::One)
+            .flow_control(serialport::FlowControl::None).timeout(Duration::from_millis(10))
+    } else {
+        serialport::new(port,921600).timeout(Duration::from_millis(80))
+    };
+    let mut device=settings
         .open().map_err(|e| format!("请关闭占用 DSL 串口的上位机并检查设备连接。{}",e))?;
+    #[cfg(windows)]
+    if standalone {
+        device.write_data_terminal_ready(true).map_err(|e|e.to_string())?;
+        device.write_request_to_send(false).map_err(|e|e.to_string())?;
+    }
     device.clear(serialport::ClearBuffer::Input).map_err(|e|e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
     let quit = stop.clone();
     let handle = thread::spawn(move || {
-        let result = listen(&mut *device, &quit, |frame| stream.send(frame).is_ok());
+        let send=|frame| stream.send(frame).is_ok();
+        let result = if standalone {
+            mini::run(&mut *device, &quit, send)
+        } else {
+            listen(&mut *device, &quit, send)
+        };
         if let Err(e) = result {
             if !quit.load(Ordering::Acquire) {
-                let _ = stream.send(json!({"error":format!("DSL 串口读取失败，请检查设备连接：{}",e)}));
+                let _ = stream.send(json!({"error":format!("DSL 通信失败：{}",e)}));
             }
         }
     });

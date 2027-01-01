@@ -4,7 +4,7 @@
  const panel=document.createElement('section');
  panel.id='meter';
  panel.innerHTML=`<div class="meterControls">
- <strong>AQM DSL</strong><select id="dslPort" aria-label="DSL 第二串口"></select>
+ <select id="dslDevice" aria-label="测量设备"><option value="aqm">AQM DSL</option><option value="mini">独立 DSL 模块</option></select><select id="dslPort" aria-label="DSL 第二串口"></select>
  <button id="dslRefresh" title="刷新串口">刷新</button>
  <label>稳定 <input id="dslSeconds" type="number" min="0.1" max="30" step="0.1" value="0.5"> 秒</label>
  <button class="primary" id="dslStart">开始测量</button>
@@ -13,7 +13,15 @@
  <span id="dslState"></span><progress id="dslProgress" value="0" max="1"></progress></div>`;
  $('stage').before(panel);
  const port=$('dslPort'),seconds=$('dslSeconds'),start=$('dslStart'),state=$('dslState'),value=$('dslValue');
- let session=null,audio,stopping;
+ let session=null,audio,stopping,scan=0;
+ const device=$('dslDevice');
+ device.value=localStorage.getItem('dsl.device')==='mini'?'mini':'aqm';
+ const portKey=()=>device.value==='mini'?'dsl.port.mini':'dsl.port';
+ device.onchange=()=>{
+  localStorage.setItem('dsl.device',device.value);
+  port.replaceChildren();$('dslLive').hidden=true;refresh();
+ };
+ port.onchange=()=>localStorage.setItem(portKey(),port.value);
  seconds.value=localStorage.getItem('dsl.duration.v2')||'0.5';
  seconds.addEventListener('input',()=>{
   if(!seconds.value||!seconds.checkValidity())return;
@@ -30,16 +38,22 @@
  const msg=t=>{state.textContent=t;$('dslLive').hidden=false};
  async function refresh(){
   if(session||busy)return;
+  const request=++scan,mini=device.value==='mini';
+  const hint=mini?'选择模块串口':'选择 DSL 第二串口';
+  device.title=mini?'DSL MINI · 115200 · 8E1 · 主动轮询':'AQM DSL · 921600 · 8N1 · 只接收';
+  port.setAttribute('aria-label',hint);
   try{
-   const names=await invoke('dsl_ports');if(session||busy)return;const prev=port.value||localStorage.getItem('dsl.port');
-   port.replaceChildren(new Option(names.length?'选择 DSL 第二串口':'未发现 DSL 串口',''));
+   const names=await invoke('dsl_ports');
+   if(request!==scan||session||busy)return;
+   const prev=port.value||localStorage.getItem(portKey());
+   port.replaceChildren(new Option(names.length?hint:'未发现串口',''));
    for(const n of names)port.add(new Option(n.split('/').pop(),n));
    if(names.includes(prev))port.value=prev;
-   else{
+   else if(!mini){
     const paired=names.filter(n=>n.endsWith('3')&&names.includes(n.slice(0,-1)+'1'));
     if(paired.length===1)port.value=paired[0];
    }
-  }catch(e){msg(String(e))}
+  }catch(e){if(request===scan)msg(String(e))}
  }
  function beep(){
   if(!audio)return;
@@ -48,6 +62,7 @@
   tone.connect(gain).connect(audio.destination);tone.start();tone.stop(now+.17);
  }
  function controls(active){
+  device.disabled=port.disabled=active;
   for(const el of [port,$('dslRefresh'),document.querySelector('header'),document.querySelector('aside')])el.inert=active;
   start.textContent=active?'停止测量':'开始测量';$('dslSkip').hidden=!active;
   busy=active;document.body.classList.toggle('measuring',active);window.bench?.render();
@@ -132,6 +147,7 @@
   if(result.invalid||result.waiting){
    value.textContent=result.waiting?'OPEN':'—';$('dslProgress').value=(result.elapsed||0)/s.meter.duration;
    s.warned=false;
+   if(s.mini&&result.waiting){$('dslProgress').value=0;msg('OPEN · 等待接触或按空格跳过');return}
    if(s.compare&&result.waiting){$('dslProgress').value=0;msg('未测量 · 请重新接触或按空格跳过');return}
    msg(result.waiting?(result.elapsed!=null?'开路确认中':'等待下一次接触'):'阻值不可用，未记录');return;
   }
@@ -142,11 +158,17 @@
    msg(result.warn?'读数不稳，请检查接触':'稳定 '+(result.elapsed/1000).toFixed(1)+' 秒');
    if(result.warn&&!s.warned){s.warned=true;beep();setTimeout(()=>{if(session===s&&!s.meter.locked)beep()},220)}
   }
+  // The standalone probe replies OPEN even while parked. Only a manual skip
+  // should write OPEN to a reference point. Locked readings still use lift events.
+  if(s.mini&&!frame.manualOpen&&result.record?.status==='open'){
+   value.textContent='OPEN';$('dslProgress').value=0;msg('等待接触或按空格跳过');return;
+  }
   if(s.compare&&result.record?.status==='open'){
    value.textContent='OPEN';$('dslProgress').value=0;
    msg('未测量 · 请重新接触或按空格跳过');return;
   }
   if(result.record){
+   if(s.mini)result.record.device='DSL MINI';
    $('dslSkip').disabled=true;
    if(frame.manualOpen){
     const needLift=s.awaitLift||s.meter.samples.length>0;
@@ -217,7 +239,7 @@
   if(session){await stop('测量已停止');return}
   if(busy)return;
   if(!points.length){msg('请先打开图纸并识别焊盘');return}
-  if(!port.value){msg('请连接 AQM 并选择 DSL 第二串口');return}
+  if(!port.value){msg(device.value==='mini'?'请选择独立 DSL 模块对应的串口':'请连接 AQM 并选择 DSL 第二串口');return}
   if(!seconds.checkValidity()||!seconds.value){msg('稳定时间范围为 0.1 至 30 秒');return}
   const first=points.find(p=>p.id===selected);
   const compare=window.comparison?.active()?window.comparison:null;
@@ -232,13 +254,14 @@
   start.disabled=true;busy=true;
   try{
 
-   const s={single,compare,meter:new DSLMeter.Meter(Number(seconds.value)),queue,index:0,count:0,skipped:0};
-   localStorage.setItem('dsl.duration.v2',seconds.value);localStorage.setItem('dsl.port',port.value);
+   const s={single,compare,mini:device.value==='mini',meter:new DSLMeter.Meter(Number(seconds.value)),queue,index:0,count:0,skipped:0};
+   localStorage.setItem('dsl.duration.v2',seconds.value);localStorage.setItem(portKey(),port.value);
    session=s;gesture=null;setMode('select');controls(true);target(s);msg('正在打开 '+port.value+'…');
    const stream=new Channel();
    stream.onmessage=frame=>{
     if(session!==s||s.closing)return;
     s.received=true;
+    if(frame.stage==='ready'){if(!s.pending)msg(port.value+' 已连接 · 等待表笔接触');return}
     if(s.pending){
      if(frame.error){s.error=frame.error;return}
      if(!s.released&&s.meter.locked&&s.meter.feed(frame).next)s.released=true;
@@ -247,12 +270,12 @@
     try{receive(s,frame)}catch(e){stop(String(e))}
    };
    s.stream=stream;
-   s.connecting=invoke('dsl_start',{port:port.value,stream});
+   s.connecting=invoke('dsl_start',{port:port.value,mode:device.value,stream});
    await s.connecting;
    if(s.closing)return;
    s.ready=true;
    if(session===s&&!s.pending&&(!s.meter.locked||s.awaitLift))$('dslSkip').disabled=false;
-   if(session===s&&!s.received)msg(port.value+' 已连接 · 等待表笔接触');
+   if(session===s&&!s.received)msg(port.value+(s.mini?' · 正在连接独立 DSL 模块…':' 已连接 · 等待表笔接触'));
   }catch(e){await stop(String(e))}
   finally{if(!session?.pending&&!session?.closing)start.disabled=false}
  };

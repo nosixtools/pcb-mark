@@ -47,7 +47,7 @@ body.studio{--blue:#076ad9;--line:#dfe4eb;--soft:#f4f6fa;--muted:#617088;color:#
 .studio #points button{border:0;border-radius:7px;box-shadow:none;padding:8px 10px;margin-bottom:2px;font-variant-numeric:tabular-nums}
 .studio #points .confirmed{color:#127859}
 .studio #meter{background:white;border-bottom:1px solid var(--line);padding:12px 16px;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:10px}
-#equipment{font-size:13px;font-weight:650}
+
 .studio #meter #dslStart{padding:9px 18px}
 .studio.measuring #meter #dslStart{background:#ffebe9;color:#c03329}
 .studio #dslLive:not([hidden]){grid-column:1/-1;margin:0;background:#eff5fc;border-radius:12px;padding:10px 14px;gap:14px}
@@ -55,7 +55,7 @@ body.studio{--blue:#076ad9;--line:#dfe4eb;--soft:#f4f6fa;--muted:#617088;color:#
 .studio #dslState{color:#475d75;font-size:13px}
 .studio #dslProgress{accent-color:#0975e6}
 .studio #status{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-@media(max-width:1170px){.studio header{gap:8px;padding:0 10px}.studio header button{padding:7px 6px}.studio.adjust #equipment{display:none}.studio.adjust #meter{grid-template-columns:1fr}.studio.adjust .bar label{display:none}.studio.adjust .bar{gap:6px}}
+@media(max-width:1170px){.studio header{gap:8px;padding:0 10px}.studio header button{padding:7px 6px}.studio.adjust #meter{grid-template-columns:1fr}.studio.adjust .bar label{display:none}.studio.adjust .bar{gap:6px}}
 .studio main>.list{display:flex;flex-direction:column;gap:0;min-height:0;overflow:hidden}
 .studio .list #points{min-height:0;overflow:auto;flex:1;scrollbar-width:thin}
 .studio #search{flex:none}
@@ -151,3 +151,9 @@ body.studio.comparing :is(.identity,#again,#closeImage,#toolsToggle,#quickFix,#s
 .studio .hileuBrand small{font-size:11px;margin:0}
 @media(max-width:1190px){.studio header .hileuBrand{column-gap:7px}.studio .hileuBrand b{font-size:15px}.studio .hileuBrand small{display:none}.studio .hileuBrand img{grid-row:1}.studio header nav button{padding-inline:5px}}
 @media(max-width:1030px){.studio header .hileuBrand{grid-template-columns:32px auto}.studio .hileuBrand img{width:32px;height:32px}.studio #workTabs button{padding-inline:6px}.studio .quick{min-width:55px}}
+
+.studio #meter{grid-template-columns:minmax(0,1fr)}
+.studio #meter #dslDevice{flex:0 0 auto;width:128px;color:#174873;font-size:13px;font-weight:600;padding:7px}
+.studio #meter #dslPort{min-width:108px;flex:1 1 120px}
+.studio #meter .meterControls{gap:7px}
+@container(max-width:750px){.studio #meter{padding:8px 10px}.studio #meter #dslDevice{width:118px}.studio #meter .meterControls{gap:5px}.studio #meter #dslStart{padding-inline:10px}}

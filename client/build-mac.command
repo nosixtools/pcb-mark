@@ -26,7 +26,7 @@ for arch in x86_64 aarch64; do
   stage=$(mktemp -d)
   ditto "$app" "$stage/HileuPCBMarker.app"
   ln -s /Applications "$stage/Applications"
-  dmg="../dist/HileuPCBMarker-0.8.3-macOS-$cpu.dmg"
+  dmg="../dist/HileuPCBMarker-0.8.4-macOS-$cpu.dmg"
   hdiutil create -ov -volname "HileuPCBMarker $cpu" -srcfolder "$stage" -format UDZO "$dmg"
   hdiutil verify "$dmg"
   shasum -a 256 "$dmg"

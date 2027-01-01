@@ -2,7 +2,7 @@
 (()=>{
  const body=document.body, rail=document.querySelector('.list');
  body.classList.add('studio');
- document.querySelector('header small').textContent='0.8.3 · 本地工作台';
+ document.querySelector('header small').textContent='0.8.4 · 本地工作台';
  document.querySelector('header b').textContent='HileuPCBMarker';
  document.querySelector('header>div').classList.add('hileuBrand');
  document.querySelector('.hileuBrand').insertAdjacentHTML('afterbegin','<img src="/hileu.png" alt="" width="38" height="38">');
@@ -47,8 +47,6 @@
  </div>`);
  rail.querySelector('h3').remove();$('search').placeholder='查找测点、引脚或网络';
  $('stage').after($('meter'));
- $('meter').insertAdjacentHTML('afterbegin','<div id="equipment">AQM DSL</div>');
- document.querySelector('.meterControls strong').remove();
  $('stage').insertAdjacentHTML('afterbegin',`<div id="quickFix"><button data-tool="add">＋ 补点</button><button data-tool="delete">删点</button><button data-tool="roi">框选</button><button id="backOne">撤销</button><button id="forwardOne">重做</button></div><div id="selectionBar" hidden><span id="regionCount"></span><button id="scanRegion">识别选区</button><button id="makeGroup">创建测量组</button><button id="cancelRegion">取消框选</button></div>`);
  const editing=()=>body.classList.contains('adjust');
  const active=()=>points.find(p=>p.id===selected);
