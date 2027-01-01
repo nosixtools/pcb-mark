@@ -1,0 +1,21 @@
+'use strict';
+// Display name followed by searchable aliases. Board codes are never assigned automatically.
+const repairCatalog={
+ boards:{
+ 通用:'主板:zhuban mainboard motherboard mb|副板:fuban subboard|主控板:zhukongban controller|电源板:dianyuanban power|充电板:chongdianban charger|接口板:jiekouban io|按键板:anjianban key|显示板:xianshiban display|驱动板:qudongban driver|控制板:kongzhiban|转接板:zhuanjieban adapter|背板:beiban|扩展板:kuozhanban|通信板:tongxinban|传感器板:chuanganqi|电池保护板:bms baohuban|灯板:dengban led|电机控制板:motor|无线模块板:wifi|排线板:fpc|测试板:test',
+ 手机:'逻辑板:luojiban logicboard|上层主板:shangceng upper|下层主板:xiaceng lower|中框板:zhongkuang interposer|尾插小板:weicha usb|充电小板:chongdianxiaoban|射频板:shepin rf|信号板:xinhaoban|天线小板:tianxian|面容识别板:faceid|指纹小板:zhiwen|摄像头板:shexiangtou camera|无线充电板:wuxianchongdian qi|听筒排线:tingtong|按键排线:anjian|屏幕驱动板:pingmu',
+ 笔记本:'系统板:xitongban systemboard|独显主板:duxian dgpu|集显主板:jixian igpu|显卡板:xiankaban gpu mxm|开机小板:kaiji powerbutton|USB 小板:usb|Type-C 小板:usbc|接口小板:io|DC 输入板:dcin|键盘控制板:jianpan keyboard|触控板:chukongban touchpad|背光板:beiguang backlight|网卡板:wangka lan|读卡器板:dukaqi|硬盘转接板:yingpan ssd|雷电接口板:thunderbolt|风扇控制板:fans|音频小板:yinpin',
+ 播放器:'音频主板:yinpin mp3|解码板:jiema dac|耳放板:erfang amp|功放板:gongfang|数字板:shuziban digital|模拟板:moni analog|耳机接口板:erji jack|音量小板:yinliang|蓝牙板:lanya bluetooth|平衡输出板:pingheng|存储板:cunchu flash',
+ 开发板:'核心板:hexinban core som|底板:diban baseboard|开发板:kaifaban devkit|最小系统板:zuixiaoxitong mcu|评估板:pingguban evk|实验板:shiyanban|调试板:tiaoshiban debug|下载器:xiazaiqi programmer|扩展底板:kuozhandiban carrier|原型板:yuanxing prototype|FPGA 核心板:fpga|继电器板:jidianqi relay|电机驱动板:motor|数据采集板:adc|电源模块:dianyuan|无线模块:esp|显示扩展板:lcd|树莓派扩展板:hat',
+ 板号:'820-00165|820-00281|820-00840|820-00850|820-00923|820-01521|820-01958|820-02016|820-2936|820-3115|820-3209|820-3332|820-3437|820-3476|820-3536|820-3662|820-3787|820-4924|LA-7912P|LA-7981P|LA-9101P|LA-9531P|LA-B091P|LA-C381P|LA-D071P|LA-E081P|NM-A031|NM-A181|NM-A311|NM-A481|NM-A681|NM-B501|NM-B901|W931M-V3.1'
+ },
+ areas:{
+ 通用:'整板:zhengban all|正面:zhengmian top a面|背面:beimian bottom 反面 fanmian b面|电源区:dianyuan power dy|主控区:zhukong cpu mcu|充电区:chongdian charge cd|接口区:jiekou io|存储区:cunchu flash|音频区:yinpin audio|显示区:xianshi lcd|左上角:zuoshang|右上角:youshang|左下角:zuoxia|右下角:youxia|中间区域:zhongjian center|上部:shangbu|下部:xiabu|左侧:zuoce|右侧:youce|正面左上:zhengmianzuoshang|正面右上:zhengmianyoushang|正面左下:zhengmianzuoxia|正面右下:zhengmianyouxia|背面左上:beimianzuoshang|背面右上:beimianyoushang|背面左下:beimianzuoxia|背面右下:beimianyouxia',
+ 电源:'电源管理区:pmic dianyuan|电池座:dianchizuo bat vbat|电源输入区:dcin vin|主供电区:vcc zhugongdian|开机电路:kaiji pwrkey|待机电源:daiji standby|升压区:boost shengya|降压区:buck jiangya|稳压区:ldo wenya|充电管理芯片:charger chongdian|电流检测区:current dianliu|保护电路:baohu esd|保险丝:baoxiansi fuse|滤波区:lvbo filter|地线:gnd dixian|电源时序区:shixu|电池管理区:bms',
+ 手机:'基带区:jidai baseband bb|射频区:shepin rf|天线区:tianxian antenna|射频功放区:pa|尾插区:weicha usb|屏幕座:pingmuzuo display|触摸座:chumo touch|前置摄像头:qianzhi frontcamera|后置摄像头:houzhi camera|摄像头座:shexiangtou|面容识别区:faceid|指纹区:zhiwen|听筒区:tingtong|振动马达:mada|SIM 卡座:sim|无线充电区:qi wuxian|Wi-Fi 区:wlan wifi|蓝牙区:lanya bluetooth|NFC 区:nfc|定位区:gps|UFS 存储区:ufs|中层焊盘:zhongceng|闪光灯:shanguang|距离传感器:juli',
+ 笔记本:'CPU 供电区:vcore cpu|显卡供电区:gpu gfx|内存供电区:vddq|内存插槽:ddr ram neicun|显存区:vram xiancun|南桥区:pch nanqiao|EC 控制区:ec kbc|BIOS 芯片:bios spi|3V 待机电源:3valw|5V 待机电源:5valw|19V 公共点:gonggongdian|隔离保护区:geli|键盘接口:jianpan keyboard|触控板接口:touchpad|风扇接口:fan fengshan|屏线接口:edp lvds pingxian|背光电路:beiguang|硬盘接口:sata yingpan|M.2 插槽:nvme ssd|网卡区:lan ethernet|HDMI 接口:hdmi|雷电接口:thunderbolt|CMOS 电池:rtc|开机键接口:kaijijian',
+ 播放器:'DAC 解码区:jiema dac|耳放区:erfang amp|耳机座:erjizuo jack|3.5mm 输出:3.5|4.4mm 平衡输出:4.4|2.5mm 平衡输出:2.5|模拟输出区:analog moni|数字输出区:spdif shuzi|低通滤波区:lpf|运放区:yunfang opamp|功放区:gongfang|音量编码器:yinliang encoder|扬声器座:yangshengqi speaker|麦克风区:maikefeng mic|TF 卡座:tf microsd|按键区:anjian key|音频时钟区:mclk',
+ 开发板:'MCU 引脚区:mcu danpianji|GPIO 排针:gpio paizhen|下载口:xiazai swd jtag|串口区:chuankou uart|USB 转串口:usbttl|复位电路:reset nrst fuwei|晶振区:jingzhen osc xtal|时钟区:shizhong clock|启动配置:boot0 boot|调试接口:tiaoshi debug|ADC 采样区:adc|I²C 接口:i2c|SPI 接口:spi|CAN 接口:can|RS485 接口:485|以太网口:rj45 ethernet|FPGA 区:fpga|扩展接口:kuozhan|LED 指示灯:led|测试点:tp ceshi|排母接口:paimu',
+ 接口:'USB 接口:usb|Type-C 接口:usbc typec|PD 协议区:pd|排线座:fpc paixian|连接器:lianjieqi connector|SD 卡座:sd|eMMC 存储区:emmc|NAND 闪存:nand|EEPROM 区:eeprom|电感区:diangan|电容区:dianrong|电阻区:dianzu|MOS 管区:mosfet|二极管区:erjiguan'
+ }
+};

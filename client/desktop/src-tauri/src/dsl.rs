@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use std::{
-    io::{ErrorKind, Read},
+    io::ErrorKind,
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread, time::{Duration, Instant},
 };
@@ -77,32 +77,54 @@ pub fn dsl_start(state: tauri::State<'_, Dsl>, port: String, stream: Channel<Val
     let stop = Arc::new(AtomicBool::new(false));
     let quit = stop.clone();
     let handle = thread::spawn(move || {
-        let start = Instant::now();
-        let mut last = start;
-        let mut decoder = Frames::default();
-        let mut buf = [0; 1024];
-        while !quit.load(Ordering::Acquire) {
-            match device.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let now = Instant::now();
-                    decoder.feed(&buf[..n], |s| {
-                        last = now;
-                        if stream.send(json!({"ms":now.duration_since(start).as_millis(),"raw":s})).is_err() {
-                            quit.store(true, Ordering::Release);
-                        }
-                    });
-                }
-                Err(e) if matches!(e.kind(),ErrorKind::TimedOut | ErrorKind::Interrupted | ErrorKind::WouldBlock) => (),
-                Err(_) => break,
+        let result = listen(&mut *device, &quit, |frame| stream.send(frame).is_ok());
+        if let Err(e) = result {
+            if !quit.load(Ordering::Acquire) {
+                let _ = stream.send(json!({"error":format!("DSL 串口读取失败，请检查设备连接：{}",e)}));
             }
-            if last.elapsed() > Duration::from_millis(1800) { break; }
-        }
-        if !quit.load(Ordering::Acquire) {
-            let _ = stream.send(json!({"error":"DSL 无有效数据或已断开，测量已停止。请检查第二串口。"}));
         }
     });
     *slot = Some(Worker(stop, Some(handle)));
+    Ok(())
+}
+
+// DSL may stay silent indefinitely between contacts. A read timeout is not a disconnect.
+fn listen(device: &mut dyn serialport::SerialPort, quit: &AtomicBool,
+          mut send: impl FnMut(Value)->bool) -> Result<(), String> {
+    let start = Instant::now();
+    let mut last = start;
+    let mut notice = start;
+    let mut last_byte = start;
+    let mut received = false;
+    let mut decoder = Frames::default();
+    let mut buf = [0;1024];
+    while !quit.load(Ordering::Acquire) {
+        match device.read(&mut buf) {
+            Ok(0) => thread::sleep(Duration::from_millis(10)),
+            Ok(n) => {
+                let now=Instant::now();
+                last_byte=now;
+                received=true;
+                let mut live=true;
+                decoder.feed(&buf[..n], |s| {
+                    last=now;
+                    if live { live=send(json!({"ms":now.duration_since(start).as_millis(),"raw":s})); }
+                });
+                if !live { break; }
+            }
+            Err(e) if matches!(e.kind(),ErrorKind::TimedOut|ErrorKind::Interrupted|ErrorKind::WouldBlock) => (),
+            Err(e) => return Err(e.to_string()),
+        }
+        if last.elapsed()>=Duration::from_millis(500) && notice.elapsed()>=Duration::from_millis(250) {
+            // Check the driver even when the device is quiet. No writes to either AQM port.
+            device.bytes_to_read().map_err(|e| e.to_string())?;
+            notice=Instant::now();
+            let quiet=last_byte.elapsed()>=Duration::from_millis(500);
+            if quiet {decoder.0.clear();}
+            if !send(json!({"ms":start.elapsed().as_millis(),"idle":true,
+                            "invalidStream":received && !quiet})) { break; }
+        }
+    }
     Ok(())
 }
 

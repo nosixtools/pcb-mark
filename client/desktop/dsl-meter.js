@@ -22,29 +22,80 @@ const DSLMeter=(()=>{
  }
  // Use serial arrival time, never a UI timer. Only an explicit OPEN can release a lock.
  class Meter{
-  constructor(seconds=2){
-   if(!Number.isFinite(seconds)||seconds<.5||seconds>30)throw Error('稳定时间范围为 0.5 至 30 秒');
-   this.duration=Math.round(seconds*1000);this.samples=[];this.locked=false;
+  constructor(seconds=.5){
+   this.samples=[];this.locked=false;this.setDuration(seconds);
   }
-  feed({ms,raw}){
+  setDuration(seconds){
+   if(!Number.isFinite(seconds)||seconds<.1||seconds>30)throw Error('稳定时间范围为 0.1 至 30 秒');
+   this.duration=Math.round(seconds*1000);
+  }
+  reconsider(){
+   if(this.locked)return {};
+   if(this.openStart!=null)return this.openReading(this.last);
+   const value=this.samples.at(-1);
+   return value?this.evaluate(value,value.ms):{};
+  }
+  release(ms){
+   this.locked=false;this.openAt=null;this.last=ms;
+   this.ignoreOpen=true;
+   return {next:true};
+  }
+  openReading(ms){
+   const elapsed=ms-this.openStart;
+   if(elapsed<this.duration)return {waiting:true,elapsed};
+   const record={device:'AQM DSL',status:'open',resistance_ohm:null,resistance_source:'reported',
+    sample_count:this.openCount,stable_ms:elapsed,required_ms:this.duration,
+    captured_at:new Date().toISOString(),capture_mode:'automatic'};
+   this.openStart=null;this.ignoreOpen=true;this.last=ms;
+   return {record};
+  }
+  feed({ms,raw,idle,invalidStream}){
+   // Some devices stop transmitting immediately after a single OPEN.
+   // Do not use silence alone to unlock a recorded measurement.
+   if(idle){
+    if(!Number.isFinite(ms)||ms<this.last)return {};
+    this.samples=[];this.contact=null;
+    if(invalidStream)this.openStart=null;
+    // A single explicit OPEN followed by quiet is a complete DSL event.
+    if(this.openStart!=null){
+     const result=this.openReading(ms);
+     if(result.record)this.ignoreOpen=false;
+     return result;
+    }
+    if(!invalidStream)this.ignoreOpen=false;
+    if(!invalidStream&&this.locked&&this.openAt!=null&&ms-this.openAt>=200){
+     this.release(ms);this.ignoreOpen=false;return {next:true};
+    }
+    if(invalidStream)this.openAt=null;
+    return {idle:true};
+   }
    if(!Number.isFinite(ms)||ms<this.last)return {};
    if(ms-this.last>350){this.samples=[];this.openAt=null;this.contact=null}
    this.last=ms;
    if(raw==='OPEN'){
     this.samples=[];this.contact=null;
-    if(!this.locked)return {waiting:true};
+    if(!this.locked){
+     if(this.ignoreOpen)return {waiting:true};
+     if(this.openStart==null){this.openStart=ms;this.openCount=0}
+     this.openCount++;
+     return this.openReading(ms);
+    }
     this.openAt??=ms;
     if(ms-this.openAt<200)return {};
-    this.locked=false;this.openAt=null;return {next:true};
+    return this.release(ms);
    }
    this.openAt=null;
    if(this.locked)return {};
+   this.openStart=null;
    const value=parse(raw);
    if(!value){this.samples=[];this.contact=null;return {invalid:true}}
-   this.contact??=ms;
+   this.ignoreOpen=false;this.contact??=ms;
    const first=this.samples[0];
    if(first&&(value.estimated!==first.estimated||Math.abs(value.ohm-first.ohm)>Math.max(2,first.ohm*.02)))this.samples=[];
    if(ms!==this.samples.at(-1)?.ms)this.samples.push({...value,ms});
+   return this.evaluate(value,ms);
+  }
+  evaluate(value,ms){
    const elapsed=ms-this.samples[0].ms;
    if(elapsed<this.duration||this.samples.length<3)return {value,elapsed,warn:ms-this.contact>=5000};
    const ohm=median(this.samples.map(s=>s.ohm));

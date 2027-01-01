@@ -5,3 +5,4 @@ src-tauri/binaries/*
 *.spec
 build/
 .DS_Store
+src-tauri/PCB-Capture.exe

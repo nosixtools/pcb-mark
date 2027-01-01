@@ -14,6 +14,7 @@
   $('editCurrent').disabled=!image;
   $('fileName').textContent=viewing?[projectMeta?.brand,projectMeta?.model,projectMeta?.board,projectMeta?.location,name].filter(Boolean).join(' / '):name||'未导入图片，可直接粘贴截图';
   if(image)requestAnimationFrame(fit);
+  if(window.comparison?.active())render();
  }
  function commit(){
   if(!db||!image||!active)return;
@@ -22,14 +23,43 @@
   t.objectStore('files').put(p,active);
   t.objectStore('catalog').put({id:active,keywords:[m.brand,m.model,m.board,m.location],title:[m.brand,m.model,m.board,m.location].filter(Boolean).join(' / ')||name,name,count:points.length,time:Date.now()},active);
   const state=t.objectStore('draft');state.put(active,'last');state.delete('current');
-  const version=revision;return done(t).then(()=>{savedRevision=version});
+  const version=revision,id=active;
+  return done(t).then(()=>{savedRevision=version;window.pcbFiles?.queue(id)});
  }
  function save(){
   try{commit()?.catch(failed)}catch{failed()}
  }
  function failed(){status('本机保存失败，请导出工程备份');$('libNote').textContent='无法写入图纸库，请导出工程备份。'}
  function newEntry(view){active=crypto.randomUUID();$('search').value='';display(view)}
- window.drawingLibrary={save,commit,saved:()=>savedRevision===revision,created:()=>newEntry(false),opened:()=>newEntry(true)};
+ async function closeCurrent(){
+  if(!image||busy)return;
+  if(!db||!active){status('图库未就绪，请稍后重试');return}
+  busy=true;
+  try{
+   if(savedRevision!==revision)await commit();
+   const t=db.transaction('draft','readwrite');
+   t.objectStore('draft').delete('last');await done(t);
+   active=null;cache=null;savedRevision=-1;image=null;imageData='';name='';boardview=null;
+   projectMeta=null;archiveState=null;points=[];selected=null;nextLabel=1;roi=null;
+   undo=[];redo=[];sample=null;sampleColors=[];dirty=false;revision++;
+   $('search').value='';$('findDrawing').value='';$('method').value='auto';
+   renderProjectMeta();renderPalette();display(false);render();
+   status('画布已清空，原图和测量记录可从图库重新打开');
+  }catch{status('本机保存失败，已保留当前图片，请先导出工程')}
+  finally{busy=false}
+ }
+ window.drawingLibrary={
+  currentId:()=>active,
+  stored:id=>get('files',id),
+  readComparison:id=>get('draft','comparison:'+id),
+  writeComparison(id,rows){
+   if(!db||!id||active!==id)throw Error('请重新打开标准图纸');
+   const t=db.transaction('draft','readwrite');
+   t.objectStore('draft').put(rows,'comparison:'+id);
+   return done(t);
+  },
+  suggestions:async()=>db?read(db.transaction('catalog').objectStore('catalog').getAll()):[],
+  save,commit,closeCurrent,saved:()=>savedRevision===revision,created:()=>newEntry(false),opened:()=>newEntry(true)};
  async function select(id,view){
   if(busy)return;
   busy=true;
@@ -52,6 +82,7 @@
   if(busy||!await askUser('从本机移除「'+row.title+'」？已导出的文件会保留。'))return;
   const t=db.transaction(['files','catalog','draft'],'readwrite');
   for(const store of ['files','catalog'])t.objectStore(store).delete(row.id);
+  t.objectStore('draft').delete('comparison:'+row.id);
   if(row.id===active)t.objectStore('draft').delete('last');
   await done(t);
   if(row.id===active){

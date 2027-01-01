@@ -4,6 +4,15 @@ desktop/package.json
 desktop/package-lock.json
 desktop/prepare_frontend.py
 desktop/dsl-ui.js
+desktop/bench.js
+desktop/bench.css
+desktop/device-catalog.js
+desktop/repair-catalog.js
+desktop/device-suggest.js
+desktop/comparison.js
+desktop/pcb-files.js
+desktop/footprints.js
+desktop/photo-pins.js
 desktop/dsl-meter.js
 desktop/src-tauri/Cargo.lock
 desktop/src-tauri/Cargo.toml
@@ -11,12 +20,14 @@ desktop/src-tauri/build.rs
 desktop/src-tauri/tauri.conf.json
 desktop/src-tauri/icons/icon.png
 desktop/src-tauri/icons/icon.ico
+desktop/src-tauri/icons/icon.icns
 desktop/src-tauri/capabilities/default.json
 desktop/src-tauri/src/capture.rs
-desktop/src-tauri/src/capture_windows.ps1
+desktop/src-tauri/src/capture_windows.cs
 desktop/src-tauri/src/detector.rs
 desktop/src-tauri/src/dsl.rs
 desktop/src-tauri/src/main.rs
+desktop/src-tauri/src/files.rs
 src/pcb_point_detector/web/app.js
 src/pcb_point_detector/web/bvr3.js
 src/pcb_point_detector/web/capture.js
@@ -27,3 +38,4 @@ src/pcb_point_detector/web/project-format.js
 src/pcb_point_detector/web/style.css
 src/pcb_point_detector/web/vendor/fflate-LICENSE.txt
 src/pcb_point_detector/web/vendor/fflate.js
+desktop/src-tauri/tauri.windows.conf.json

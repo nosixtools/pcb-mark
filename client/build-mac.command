@@ -18,16 +18,16 @@ for arch in x86_64 aarch64; do
   if [[ "$arch" == aarch64 ]]; then cpu=arm64; fi
   rustup target add "$target"
   npm run build -- --target "$target" --bundles app
-  app="$CARGO_TARGET_DIR/$target/release/bundle/macos/PCB Pad Marker.app"
+  app="$CARGO_TARGET_DIR/$target/release/bundle/macos/HileuPCBMarker.app"
   bin=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
   lipo -verify_arch "$cpu" "$app/Contents/MacOS/$bin"
   codesign --force --sign - "$app"
   codesign --verify --deep --strict "$app"
   stage=$(mktemp -d)
-  ditto "$app" "$stage/PCB Pad Marker.app"
+  ditto "$app" "$stage/HileuPCBMarker.app"
   ln -s /Applications "$stage/Applications"
-  dmg="../dist/PCB-Pad-Marker-0.6.1-macOS-$cpu.dmg"
-  hdiutil create -ov -volname "PCB Pad Marker $cpu" -srcfolder "$stage" -format UDZO "$dmg"
+  dmg="../dist/HileuPCBMarker-0.8.3-macOS-$cpu.dmg"
+  hdiutil create -ov -volname "HileuPCBMarker $cpu" -srcfolder "$stage" -format UDZO "$dmg"
   hdiutil verify "$dmg"
   shasum -a 256 "$dmg"
 done

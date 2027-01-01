@@ -23,7 +23,7 @@ Push-Location $work
 try {
   Invoke-Checked git @('init','-b','main')
   Invoke-Checked git @('add','-f','--','.')
-  Invoke-Checked git @('-c','user.name=PCB Builder','-c','user.email=builder@localhost','commit','-m','Build PCB Pad Marker for macOS')
+  Invoke-Checked git @('-c','user.name=PCB Builder','-c','user.email=builder@localhost','commit','-m','Build HileuPCBMarker for macOS')
   Invoke-Checked gh @('repo','create',$Repo,'--private','--source=.','--remote=origin','--push')
   $sha = git rev-parse HEAD
   $id = $null
@@ -35,6 +35,6 @@ try {
   Invoke-Checked gh @('run','watch',"$id",'-R',$Repo,'--exit-status','--interval','20')
   $out = Join-Path $PSScriptRoot "dist\$id"
   Invoke-Checked gh @('run','download',"$id",'-R',$Repo,'-n','macOS-DMG','-D',$out)
-  foreach ($arch in 'arm64','x86_64') { Get-FileHash -LiteralPath (Join-Path $out "PCB-Pad-Marker-0.6.1-macOS-$arch.dmg") }
+  foreach ($arch in 'arm64','x86_64') { Get-FileHash -LiteralPath (Join-Path $out "HileuPCBMarker-0.8.3-macOS-$arch.dmg") }
   Write-Host "DMGs saved in $out"
 } finally { Pop-Location }
