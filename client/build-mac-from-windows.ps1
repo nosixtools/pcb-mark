@@ -35,6 +35,6 @@ try {
   Invoke-Checked gh @('run','watch',"$id",'-R',$Repo,'--exit-status','--interval','20')
   $out = Join-Path $PSScriptRoot "dist\$id"
   Invoke-Checked gh @('run','download',"$id",'-R',$Repo,'-n','macOS-DMG','-D',$out)
-  foreach ($arch in 'arm64','x86_64') { Get-FileHash -LiteralPath (Join-Path $out "HileuPCBMarker-0.8.4-macOS-$arch.dmg") }
+  foreach ($arch in 'arm64','x86_64') { Get-FileHash -LiteralPath (Join-Path $out "HileuPCBMarker-0.9.1-macOS-$arch.dmg") }
   Write-Host "DMGs saved in $out"
 } finally { Pop-Location }

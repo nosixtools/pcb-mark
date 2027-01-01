@@ -51,11 +51,20 @@
  window.drawingLibrary={
   currentId:()=>active,
   stored:id=>get('files',id),
-  readComparison:id=>get('draft','comparison:'+id),
+  async readComparison(id){
+   const [standard,legacy]=await Promise.all(['comparison:','comparison:voltage:'].map(key=>get('draft',key+id)));
+   const rows=new Map(standard||[]);
+   for(const [key,row] of legacy||[]){
+    const prior=rows.get(key);
+    if(!prior||latestReading(prior.measurement,row.measurement)===row.measurement)rows.set(key,row);
+   }
+   return Array.from(rows);
+  },
   writeComparison(id,rows){
    if(!db||!id||active!==id)throw Error('请重新打开标准图纸');
    const t=db.transaction('draft','readwrite');
    t.objectStore('draft').put(rows,'comparison:'+id);
+   t.objectStore('draft').delete('comparison:voltage:'+id);
    return done(t);
   },
   suggestions:async()=>db?read(db.transaction('catalog').objectStore('catalog').getAll()):[],
@@ -83,6 +92,7 @@
   const t=db.transaction(['files','catalog','draft'],'readwrite');
   for(const store of ['files','catalog'])t.objectStore(store).delete(row.id);
   t.objectStore('draft').delete('comparison:'+row.id);
+  t.objectStore('draft').delete('comparison:voltage:'+row.id);
   if(row.id===active)t.objectStore('draft').delete('last');
   await done(t);
   if(row.id===active){

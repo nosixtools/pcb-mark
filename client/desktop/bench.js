@@ -2,7 +2,7 @@
 (()=>{
  const body=document.body, rail=document.querySelector('.list');
  body.classList.add('studio');
- document.querySelector('header small').textContent='0.8.4 · 本地工作台';
+ document.querySelector('header small').textContent='0.9.1 · 本地工作台';
  document.querySelector('header b').textContent='HileuPCBMarker';
  document.querySelector('header>div').classList.add('hileuBrand');
  document.querySelector('.hileuBrand').insertAdjacentHTML('afterbegin','<img src="/hileu.png" alt="" width="38" height="38">');
@@ -43,7 +43,7 @@
  <svg id="foot" role="group" aria-label="封装俯视图"></svg>
  <div id="pinTools"><button id="origin">设为起点</button><button id="reversePins">反向</button><button id="padStyle">圆形焊盘</button><button id="unpack">解组</button></div>
  </div>
- <div id="reading"><div class="line"><strong id="pinTitle">未选测点</strong><button id="single">测此点</button></div><output id="oldValue">— Ω</output><small id="helpText"></small></div>
+ <div id="reading"><div class="line"><strong id="pinTitle">未选测点</strong><button id="single">测此点</button></div><output id="oldValue">— Ω · — V</output><small id="helpText"></small></div>
  </div>`);
  rail.querySelector('h3').remove();$('search').placeholder='查找测点、引脚或网络';
  $('stage').after($('meter'));
@@ -154,7 +154,7 @@
   const [x,y,X,Y]=bounds(ps),w=canvas.clientWidth,h=canvas.clientHeight;
   scale=Math.min(10,w*.65/Math.max(1,X-x),h*.65/Math.max(1,Y-y));
   tx=w/2-(x+X)*scale/2;ty=h/2-(y+Y)*scale/2;
-  setMode('select');choosePoint(window.comparison?.active()?window.comparison.first(ps):ps.find(p=>!p.measurement)||ps[0]);
+  setMode('select');choosePoint(window.comparison?.active()?window.comparison.first(ps):ps.find(p=>!referenceReading(p))||ps[0]);
  }
  $('allPads').onclick=()=>{if(!busy){if(window.comparison?.active())window.comparison.group(null);else roi=null;selected=null;setMode('select');$('search').value='';fit();render()}};
  $('single').onclick=()=>window.acquisition.single();
@@ -229,7 +229,7 @@
    const long=Math.min(32,box?Math.max(size,Math.max(box[2],box[3])*k):size*1.7);
    const w=p.roundPad?size:wide?long:size,h=p.roundPad?size:wide?size:long;
    const chosen=p.id===selected;
-   const el=node('rect',{x:cx-w/2,y:cy-h/2,width:w,height:h,rx:p.roundPad?size/2:2,fill:window.comparison?.active()?window.comparison.color(p):chosen?'#ff543f':p.measurement?'#169563':p.review_reasons?.includes('low_contrast')?'#ee9000':'#4796e8',stroke:chosen?'#a83120':'none','data-id':p.id});
+   const el=node('rect',{x:cx-w/2,y:cy-h/2,width:w,height:h,rx:p.roundPad?size/2:2,fill:window.comparison?.active()?window.comparison.color(p):chosen?'#ff543f':referenceReading(p)?'#169563':p.review_reasons?.includes('low_contrast')?'#ee9000':'#4796e8',stroke:chosen?'#a83120':'none','data-id':p.id});
    el.onclick=()=>pick(p);
    const n=p.pin_number||p.group_order;
    if(layout.size){
@@ -279,7 +279,8 @@
    const b=document.createElement('button');b.dataset.group=key;b.className=key===g?'active':'';
    const type=ps.some(p=>p.measurementOnly)?'测量组':boardview?'板图':ps.some(p=>p.bbox_px?.[2]>p.bbox_px?.[3])&&ps.some(p=>p.bbox_px?.[3]>p.bbox_px?.[2])?'四边':'双排';
    b.textContent=key+'   ·   '+(ps.every(p=>p.bbox_px)||boardview?type+'  ':'')+ps.length+' 点';
-   const count=document.createElement('span');count.textContent=ps.filter(p=>p.measurement).length+' / '+ps.length;b.append(count);
+   const count=document.createElement('span');const compare=window.comparison?.active()?window.comparison:null;
+   count.textContent=ps.filter(p=>compare?compare.result(p):referenceReading(p)).length+' / '+ps.filter(p=>!compare||referenceReading(p)?.status!=='open').length;b.append(count);
    b.onclick=()=>focusGroup(ps);b.disabled=live;panel.append(b);
   }
   $('heading').textContent=g?(current.measurementOnly?'测量组 · '+g:'封装对照'):'封装与测量组 · '+groups.size;
@@ -294,9 +295,9 @@
   if(current?.photoGroup)$('boardHint').textContent='实物引脚 · 序号仅为测量顺序，橙色请复核';
   if(current?.measurementOnly)$('boardHint').textContent='按列表顺序连续测量本组，可选择起点或反向。';
   $('pinTitle').textContent=current?.label||'整板进度';
-  $('oldValue').textContent=current?measurementText(current)||'— Ω':points.filter(p=>p.measurement).length+' / '+points.length;
-  $('helpText').textContent=live?'点选其他位置可插入单点测量，先抬笔再接触。':current?.measurement?.resistance_source==='manual'&&current.measurement.status==='open'?'手动跳过并记录为 OPEN，可复测。':current?.measurement?.resistance_source==='timeout'?'超时未获得稳定值，已记 OPEN，可复测。':current?.measurement?'复测稳定后替换旧值，可撤销。':'连续测量自动跳过已测点。';
-  $('single').hidden=live||!current;$('single').textContent=current?.measurement?'复测此点':'测此点';
+  $('oldValue').textContent=current?measurementText(current)||'— Ω · — V':points.filter(p=>referenceReading(p)).length+' / '+points.length;
+  $('helpText').textContent=live?'点选其他位置可插入单点测量，先抬笔再接触。':referenceReading(current)?.resistance_source==='manual'&&referenceReading(current).status==='open'?'手动跳过并记录为 OPEN，可复测。':referenceReading(current)?.resistance_source==='timeout'?'超时未获得稳定值，已记 OPEN，可复测。':referenceReading(current)?'复测稳定后替换旧值，可撤销。':'连续测量自动跳过已测点。';
+  $('single').hidden=live||!current;$('single').textContent=referenceReading(current)?'复测此点':'测此点';
   const region=!!roi&&!boardview&&!live,ps=region?regionPoints():[];
   $('again').hidden=!image||!!boardview||live;
   $('again').textContent=region?'识别选区':points.length?'重新识别':'自动识别';
@@ -306,7 +307,7 @@
   $('makeGroup').hidden=ps.length<2;
   const key=ps[0]?.group;
   $('makeGroup').textContent=key&&ps.every(p=>p.group===key)&&groups.get(key)?.length===ps.length?'查看 '+key:'创建测量组';
-  $('makeGroup').title='把框内已有的点放进同一测量队列，不改变阻值';
+  $('makeGroup').title='把框内已有的点放进同一测量队列，不改变测量值';
   $('forwardOne').hidden=!redo.length;
   if(region)$('boardHint').textContent=ps.length<2?'可先识别选区，或重新框选至少两个测点。':'创建后只连续测量选中的 '+ps.length+' 个点。';
   if(!image)$('boardHint').textContent='导入图片后自动识别焊盘和规则封装';

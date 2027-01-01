@@ -42,7 +42,7 @@ await area.fill('定制');await first.click();assert.equal(await area.inputValue
 await b.fill('自定义品');await first.click();assert.equal(await b.inputValue(),'自定义品牌甲');
 await m.fill('自由型');assert.match(await first.innerText(),/自由型号-77/);
 await b.fill('hua');await page.waitForTimeout(180);
-await page.screenshot({path:'../dist/PCB-Mark-0.8.4-preview.png'});
+await page.screenshot({path:'../dist/PCB-Mark-0.9.1-preview.png'});
 await b.press('Escape');assert.equal(await b.inputValue(),'hua');assert.equal(await list.isVisible(),false);
 assert.deepEqual(errors,[]);console.log('PASS device suggestions');
 }finally{await browser.close()}

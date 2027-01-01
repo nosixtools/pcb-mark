@@ -157,3 +157,6 @@ body.studio.comparing :is(.identity,#again,#closeImage,#toolsToggle,#quickFix,#s
 .studio #meter #dslPort{min-width:108px;flex:1 1 120px}
 .studio #meter .meterControls{gap:7px}
 @container(max-width:750px){.studio #meter{padding:8px 10px}.studio #meter #dslDevice{width:118px}.studio #meter .meterControls{gap:5px}.studio #meter #dslStart{padding-inline:10px}}
+.studio #oldValue{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.studio.comparing #points button span{white-space:pre-line;line-height:1.55;font-variant-numeric:tabular-nums}
+.studio.comparing #compareColumns,.studio.comparing #points button{grid-template-columns:.8fr 1.2fr 1.2fr .85fr}

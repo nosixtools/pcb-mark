@@ -10,9 +10,11 @@ const DSLMeter=(()=>{
   }
   return divider(v);
  }
- function parse(raw){
+ function parse(raw,voltage=false){
   if(!/^[+-]?\d+(?:\.\d+)?(?:,\+?\d+(?:\.\d+)?)?$/.test(raw))return null;
-  const [v,r]=raw.split(',').map(Number),ohm=r??estimate(v);
+  const [v,r]=raw.split(',').map(Number);
+  if(voltage)return Number.isFinite(v)?{v}:null;
+  const ohm=r??estimate(v);
   if(!Number.isFinite(v)||!Number.isFinite(ohm)||ohm<0)return null;
   return {v,ohm,estimated:r===undefined};
  }
@@ -22,7 +24,8 @@ const DSLMeter=(()=>{
  }
  // Use serial arrival time, never a UI timer. Only an explicit OPEN can release a lock.
  class Meter{
-  constructor(seconds=.5){
+  constructor(seconds=.5,voltage=false){
+   this.voltage=voltage;this.field=voltage?"v":"ohm";
    this.samples=[];this.locked=false;this.setDuration(seconds);
   }
   setDuration(seconds){
@@ -87,23 +90,28 @@ const DSLMeter=(()=>{
    this.openAt=null;
    if(this.locked)return {};
    this.openStart=null;
-   const value=parse(raw);
+   const value=parse(raw,this.voltage);
    if(!value){this.samples=[];this.contact=null;return {invalid:true}}
    this.ignoreOpen=false;this.contact??=ms;
    const first=this.samples[0];
-   if(first&&(value.estimated!==first.estimated||Math.abs(value.ohm-first.ohm)>Math.max(2,first.ohm*.02)))this.samples=[];
+   if(first&&(value.estimated!==first.estimated||this.outside(value,first[this.field],first.v)))this.samples=[];
    if(ms!==this.samples.at(-1)?.ms)this.samples.push({...value,ms});
    return this.evaluate(value,ms);
+  }
+  outside(sample,center,volts){
+   return Math.abs(sample.v-volts)>Math.max(.002,Math.abs(volts)*.02)||
+    (!this.voltage&&Math.abs(sample.ohm-center)>Math.max(2,Math.abs(center)*.02));
   }
   evaluate(value,ms){
    const elapsed=ms-this.samples[0].ms;
    if(elapsed<this.duration||this.samples.length<3)return {value,elapsed,warn:ms-this.contact>=5000};
-   const ohm=median(this.samples.map(s=>s.ohm));
-   if(this.samples.some(s=>Math.abs(s.ohm-ohm)>Math.max(2,ohm*.02))){
+   const volts=median(this.samples.map(s=>s.v));
+   const center=this.voltage?null:median(this.samples.map(s=>s.ohm));
+   if(this.samples.some(s=>this.outside(s,center,volts))){
     this.samples=[{...value,ms}];return {value,elapsed:0,warn:true};
    }
-   const record={device:'AQM DSL',status:'measured',resistance_ohm:ohm,
-    resistance_source:value.estimated?'estimated':'reported',voltage_v:median(this.samples.map(s=>s.v)),
+   const record={device:'AQM DSL',status:'measured',...(this.voltage?{resistance_ohm:null}:{resistance_ohm:center,
+    resistance_source:value.estimated?'estimated':'reported'}),voltage_v:volts,
     sample_count:this.samples.length,stable_ms:elapsed,required_ms:this.duration,
     captured_at:new Date().toISOString(),capture_mode:'automatic'};
    if(value.estimated)record.conversion='hileu-dsl-divider-v1';

@@ -4,7 +4,7 @@
  const panel=document.createElement('section');
  panel.id='meter';
  panel.innerHTML=`<div class="meterControls">
- <select id="dslDevice" aria-label="测量设备"><option value="aqm">AQM DSL</option><option value="mini">独立 DSL 模块</option></select><select id="dslPort" aria-label="DSL 第二串口"></select>
+ <select id="dslDevice" aria-label="测量设备"><option value="aqm">AQM DSL</option><option value="mini">独立 DSL 模块</option><option value="scn">SCN</option></select><select id="dslPort" aria-label="DSL 第二串口"></select>
  <button id="dslRefresh" title="刷新串口">刷新</button>
  <label>稳定 <input id="dslSeconds" type="number" min="0.1" max="30" step="0.1" value="0.5"> 秒</label>
  <button class="primary" id="dslStart">开始测量</button>
@@ -15,8 +15,9 @@
  const port=$('dslPort'),seconds=$('dslSeconds'),start=$('dslStart'),state=$('dslState'),value=$('dslValue');
  let session=null,audio,stopping,scan=0;
  const device=$('dslDevice');
- device.value=localStorage.getItem('dsl.device')==='mini'?'mini':'aqm';
- const portKey=()=>device.value==='mini'?'dsl.port.mini':'dsl.port';
+ const savedDevice=localStorage.getItem('dsl.device');
+ device.value=['mini','scn'].includes(savedDevice)?savedDevice:'aqm';
+ const portKey=()=>device.value==='scn'?'dsl.port.scn':device.value==='mini'?'dsl.port.mini':'dsl.port';
  device.onchange=()=>{
   localStorage.setItem('dsl.device',device.value);
   port.replaceChildren();$('dslLive').hidden=true;refresh();
@@ -39,8 +40,8 @@
  async function refresh(){
   if(session||busy)return;
   const request=++scan,mini=device.value==='mini';
-  const hint=mini?'选择模块串口':'选择 DSL 第二串口';
-  device.title=mini?'DSL MINI · 115200 · 8E1 · 主动轮询':'AQM DSL · 921600 · 8N1 · 只接收';
+  const hint=device.value==='scn'?'选择 SCN 串口':mini?'选择模块串口':'选择 DSL 第二串口';
+  device.title=device.value==='scn'?'SCN · 115200 · 8N1 · 二极管压降':mini?'DSL MINI · 115200 · 8E1 · 主动轮询':'AQM DSL · 921600 · 8N1 · 只接收';
   port.setAttribute('aria-label',hint);
   try{
    const names=await invoke('dsl_ports');
@@ -49,7 +50,7 @@
    port.replaceChildren(new Option(names.length?hint:'未发现串口',''));
    for(const n of names)port.add(new Option(n.split('/').pop(),n));
    if(names.includes(prev))port.value=prev;
-   else if(!mini){
+   else if(device.value==='aqm'){
     const paired=names.filter(n=>n.endsWith('3')&&names.includes(n.slice(0,-1)+'1'));
     if(paired.length===1)port.value=paired[0];
    }
@@ -73,7 +74,7 @@
   finally{stopping=null;start.disabled=false;controls(false)}
  }
  // A point clicked mid-run temporarily takes over. Only resume after a stable OPEN.
- function measured(s,p){return s.compare?s.compare.result(p):p.measurement}
+ function measured(s,p){return s.compare?s.compare.result(p):referenceReading(p)}
  function advance(s){
   if(s.interrupt){
    s.queue=s.resume.queue;s.index=s.resume.index;s.interrupt=false;s.resume=null;
@@ -82,7 +83,7 @@
   s.warned=false;target(s);
  }
  function arm(s,p){
-  s.meter=new DSLMeter.Meter(s.meter.duration/1000);s.meter.locked=true;
+  s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);s.meter.locked=true;
   s.awaitLift=true;s.warned=false;s.released=false;
   target(s);msg('已选 '+p.label+' · 请抬笔，等待 OPEN');
  }
@@ -135,10 +136,10 @@
   }
   if(result.idle){
    if(frame.invalidStream){
-    msg('串口有数据但未解析出 DSL 帧，请核对所选端口');return;
+    msg('串口有数据但未解析出测量帧，请核对所选端口');return;
    }
    if(s.awaitLift){
-    s.awaitLift=false;s.meter=new DSLMeter.Meter(s.meter.duration/1000);
+    s.awaitLift=false;s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);
    }
    if(s.meter.locked){msg('已记录 · 等待抬笔信号');return}
    value.textContent='—';$('dslProgress').value=0;
@@ -147,20 +148,20 @@
   if(result.invalid||result.waiting){
    value.textContent=result.waiting?'OPEN':'—';$('dslProgress').value=(result.elapsed||0)/s.meter.duration;
    s.warned=false;
-   if(s.mini&&result.waiting){$('dslProgress').value=0;msg('OPEN · 等待接触或按空格跳过');return}
+   if((s.mini||s.scn)&&result.waiting){$('dslProgress').value=0;msg('OPEN · 等待接触或按空格跳过');return}
    if(s.compare&&result.waiting){$('dslProgress').value=0;msg('未测量 · 请重新接触或按空格跳过');return}
-   msg(result.waiting?(result.elapsed!=null?'开路确认中':'等待下一次接触'):'阻值不可用，未记录');return;
+   msg(result.waiting?(result.elapsed!=null?'开路确认中':'等待下一次接触'):'读数不可用，未记录');return;
   }
   if(result.value){
    const v=result.value;
-   value.textContent=(v.estimated?'≈ ':'')+v.ohm.toFixed(2)+' Ω · '+v.v.toFixed(4)+' V';
+   value.textContent=s.scn?'— · '+v.v.toFixed(4)+' V':(v.estimated?'≈ ':'')+v.ohm.toFixed(2)+' Ω · '+v.v.toFixed(4)+' V';
    $('dslProgress').value=result.elapsed/s.meter.duration;
    msg(result.warn?'读数不稳，请检查接触':'稳定 '+(result.elapsed/1000).toFixed(1)+' 秒');
    if(result.warn&&!s.warned){s.warned=true;beep();setTimeout(()=>{if(session===s&&!s.meter.locked)beep()},220)}
   }
   // The standalone probe replies OPEN even while parked. Only a manual skip
   // should write OPEN to a reference point. Locked readings still use lift events.
-  if(s.mini&&!frame.manualOpen&&result.record?.status==='open'){
+  if((s.mini||s.scn)&&!frame.manualOpen&&result.record?.status==='open'){
    value.textContent='OPEN';$('dslProgress').value=0;msg('等待接触或按空格跳过');return;
   }
   if(s.compare&&result.record?.status==='open'){
@@ -168,30 +169,32 @@
    msg('未测量 · 请重新接触或按空格跳过');return;
   }
   if(result.record){
+   if(s.scn){result.record.device='SCN';result.record.resistance_ohm=null}
    if(s.mini)result.record.device='DSL MINI';
    $('dslSkip').disabled=true;
    if(frame.manualOpen){
     const needLift=s.awaitLift||s.meter.samples.length>0;
     const suppressOpen=s.meter.ignoreOpen||s.meter.openStart!=null;
-    s.meter=new DSLMeter.Meter(s.meter.duration/1000);
+    s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);
     s.meter.ignoreOpen=suppressOpen;
     s.awaitLift=s.meter.locked=needLift;
    }
-   const old=measured(s,p),review=p.review_status;
+   const old=s.compare?s.compare.result(p):p.measurement,legacy=p.voltage_measurement,review=p.review_status;
    function rollback(){
     if(s.compare)s.compare.set(p,old);
     else{
      if(old)p.measurement=old;else delete p.measurement;
+     if(legacy)p.voltage_measurement=legacy;
      p.review_status=review;undo.pop();revision++;dirty=true;
     }
     render();
-    value.textContent=measurementText({measurement:measured(s,p)})||'—';$('dslProgress').value=0;
+    value.textContent=readingText(measured(s,p))||'—';$('dslProgress').value=0;
     stop('保存失败，已恢复原值，请检查本机存储');
    }
    if(s.compare)s.compare.set(p,result.record);
-   else{checkpoint();p.measurement=result.record;p.review_status='confirmed';revision++;dirty=true}
+   else{checkpoint();p.measurement=result.record;delete p.voltage_measurement;p.review_status='confirmed';revision++;dirty=true}
    s.count++;render();
-   value.textContent=measurementText({measurement:measured(s,p)});$('dslProgress').value=1;
+   value.textContent=readingText(measured(s,p));$('dslProgress').value=1;
    msg('正在保存');
    let pending;try{pending=s.compare?s.compare.commit():window.drawingLibrary.commit()}catch{return rollback()}
    if(!pending)return rollback();
@@ -201,7 +204,7 @@
     s.pending=false;start.disabled=false;msg('已记录，请抬笔');beep();
     if(s.error){stop(s.error);return}
     if(frame.manualOpen)s.skipped++;
-    if(s.single){stop('单点已保存 · '+p.label+'  '+measurementText({measurement:measured(s,p)}));return}
+    if(s.single){stop('单点已保存 · '+p.label+'  '+readingText(measured(s,p)));return}
     if(result.record.status==='open'||s.released){
      if(s.released)s.awaitLift=false;
      s.released=false;advance(s);
@@ -220,7 +223,7 @@
   if(s.single){stop(p.label+(s.compare.result(p)?' · 已取消复测，保留原值':' · 已跳过，未测量'));return}
   if(s.interrupt&&s.resume.queue[s.resume.index]===p)s.resume.index++;
   const needLift=s.awaitLift||s.meter.samples.length>0;
-  s.meter=new DSLMeter.Meter(s.meter.duration/1000);
+  s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);
   s.meter.ignoreOpen=true;
   s.awaitLift=s.meter.locked=needLift;
   advance(s);
@@ -239,7 +242,7 @@
   if(session){await stop('测量已停止');return}
   if(busy)return;
   if(!points.length){msg('请先打开图纸并识别焊盘');return}
-  if(!port.value){msg(device.value==='mini'?'请选择独立 DSL 模块对应的串口':'请连接 AQM 并选择 DSL 第二串口');return}
+  if(!port.value){msg(device.value==='scn'?'请选择 SCN 串口':device.value==='mini'?'请选择独立 DSL 模块对应的串口':'请连接 AQM 并选择 DSL 第二串口');return}
   if(!seconds.checkValidity()||!seconds.value){msg('稳定时间范围为 0.1 至 30 秒');return}
   const first=points.find(p=>p.id===selected);
   const compare=window.comparison?.active()?window.comparison:null;
@@ -247,21 +250,22 @@
   const scope=compare?compare.scope():first?.group?points.filter(p=>p.group===first.group).sort((a,b)=>a.group_order-b.group_order):points;
   if(single&&!first)return;
   const at=first?Math.max(0,scope.indexOf(first)):0;
-  const queue=single?[first]:[...scope.slice(at),...scope.slice(0,at)].filter(p=>compare?compare.allowed(p)&&!compare.result(p):!p.measurement);
+  const queue=single?[first]:[...scope.slice(at),...scope.slice(0,at)].filter(p=>compare?compare.allowed(p)&&!compare.result(p):!referenceReading(p));
   if(!queue.length){msg('已全部测量，选择焊盘可复测');return}
   if(!audio){try{audio=new AudioContext()}catch{}}
   audio?.resume().catch(()=>status('提示音不可用，请查看测量状态'));
   start.disabled=true;busy=true;
   try{
 
-   const s={single,compare,mini:device.value==='mini',meter:new DSLMeter.Meter(Number(seconds.value)),queue,index:0,count:0,skipped:0};
+   const scn=device.value==='scn';
+   const s={single,compare,scn,mini:device.value==='mini',meter:new DSLMeter.Meter(Number(seconds.value),scn),queue,index:0,count:0,skipped:0};
    localStorage.setItem('dsl.duration.v2',seconds.value);localStorage.setItem(portKey(),port.value);
    session=s;gesture=null;setMode('select');controls(true);target(s);msg('正在打开 '+port.value+'…');
    const stream=new Channel();
    stream.onmessage=frame=>{
     if(session!==s||s.closing)return;
     s.received=true;
-    if(frame.stage==='ready'){if(!s.pending)msg(port.value+' 已连接 · 等待表笔接触');return}
+    if(frame.stage==='ready'){if(s.scn){s.ready=true;$('dslSkip').disabled=false}if(!s.pending)msg(port.value+' 已连接 · 等待表笔接触');return}
     if(s.pending){
      if(frame.error){s.error=frame.error;return}
      if(!s.released&&s.meter.locked&&s.meter.feed(frame).next)s.released=true;
@@ -273,9 +277,9 @@
    s.connecting=invoke('dsl_start',{port:port.value,mode:device.value,stream});
    await s.connecting;
    if(s.closing)return;
-   s.ready=true;
-   if(session===s&&!s.pending&&(!s.meter.locked||s.awaitLift))$('dslSkip').disabled=false;
-   if(session===s&&!s.received)msg(port.value+(s.mini?' · 正在连接独立 DSL 模块…':' 已连接 · 等待表笔接触'));
+   if(!s.scn)s.ready=true;
+   if(s.ready&&session===s&&!s.pending&&(!s.meter.locked||s.awaitLift))$('dslSkip').disabled=false;
+   if(session===s&&!s.received)msg(port.value+(s.scn?' · 正在连接 SCN 二极管档…':s.mini?' · 正在连接独立 DSL 模块…':' 已连接 · 等待表笔接触'));
   }catch(e){await stop(String(e))}
   finally{if(!session?.pending&&!session?.closing)start.disabled=false}
  };

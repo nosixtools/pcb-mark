@@ -3,7 +3,7 @@
  const body=document.body,library=window.drawingLibrary;
  const active=()=>body.classList.contains('comparing');
  const current=()=>points.find(p=>p.id===selected);
- const open=p=>p?.measurement?.status==='open';
+ const open=p=>referenceReading(p)?.status==='open';
  const originalEmpty=$('empty').innerHTML,originalClick=$('empty').onclick;
  let owner,loaded=false,session=0,results=new Map(),rect=null,chip=null,drag=null,selecting=false;
  document.querySelector('header>div').insertAdjacentHTML('afterend',
@@ -12,7 +12,7 @@
   '<section id="compareBar"><strong id="compareTitle"></strong><span id="compareScope"></span><progress id="compareProgress"></progress><span id="compareCount"></span><button id="newComparison">新一轮</button></section>');
  document.querySelector('.bar').insertAdjacentHTML('afterbegin',
   '<button id="compareArea">框选区域</button><button id="compareAll">整板</button><label id="showActual" class="check"><input type="checkbox" id="actualCheck" checked>实测值</label>');
- $('search').insertAdjacentHTML('afterend','<div id="compareColumns"><span>测点</span><span>标准 Ω</span><span>实测 Ω</span><span>偏差</span></div>');
+ $('search').insertAdjacentHTML('afterend','<div id="compareColumns"><span>测点</span><span>标准</span><span>实测</span><span>偏差</span></div>');
  const ready=()=>loaded&&owner&&owner===library.currentId();
  function setSelect(on){
   selecting=on;drag=null;gesture=null;
@@ -31,7 +31,7 @@
   if(!id)return;
   library.readComparison(id).then(rows=>{
    if(token!==session||!active())return;
-   results=new Map((rows||[]).filter(([,row])=>row.measurement?.status!=='open'&&Number.isFinite(row.measurement?.resistance_ohm)));loaded=true;render();
+   results=new Map((rows||[]).filter(([,row])=>row.measurement?.status!=='open'&&(Number.isFinite(row.measurement?.resistance_ohm)||Number.isFinite(row.measurement?.voltage_v))));loaded=true;render();
   }).catch(()=>{if(token===session)status('对比记录读取失败，请重新打开图纸')});
  }
  // Never attach repair readings to the reference points or exported drawing.
@@ -85,8 +85,8 @@
  $('actualCheck').onchange=draw;
  $('newComparison').onclick=async()=>{
   if(busy||!ready()||!results.size)return;
-  const id=owner;
-  if(!await window.__TAURI__.core.invoke('ask_discard',{message:'清除这张图纸的本轮实测记录？标准值将保留。'})||id!==owner||busy||!active())return;
+  const id=owner,token=session;
+  if(!await window.__TAURI__.core.invoke('ask_discard',{message:'清除本轮的阻值和压降实测记录？标准值将保留。'})||token!==session||id!==owner||busy||!active())return;
   busy=true;
   try{await library.writeComparison(id,[]);results.clear();$('dslLive').hidden=true;status('已开始新一轮对比')}
   catch{status('清除失败，已保留本轮记录')}
@@ -124,15 +124,18 @@
   e.stopImmediatePropagation();if(event==='drop')e.preventDefault();
  },true);
  function fmt(m){
-  if(m?.status==='open')return 'OPEN';
-  if(!Number.isFinite(m?.resistance_ohm))return '—';
-  return (m.resistance_source==='estimated'?'≈':'')+Number(m.resistance_ohm.toFixed(2));
+  if(!m||m.status==='open')return readingText(m)||'—';
+  return readingParts(m).join('\n');
  }
  function delta(p){
-  const a=p.measurement?.resistance_ohm,b=result(p)?.resistance_ohm;
-  if(!Number.isFinite(a)||!Number.isFinite(b))return '—';
-  const n=a===0?b:100*(b-a)/a;
-  return (n>0?'+':'')+Number(n.toFixed(a===0?2:1))+(a===0?' Ω':'%');
+  const standard=referenceReading(p),actual=result(p);
+  if(!actual||!standard||open(p))return '—';
+  return ['resistance_ohm','voltage_v'].map((key,i)=>{
+   const a=standard[key],b=actual[key];
+   if(!Number.isFinite(a)||!Number.isFinite(b))return '—';
+   const n=a===0?b:100*(b-a)/a;
+   return (n>0?'+':'')+Number(n.toFixed(a===0?(i?4:2):1))+(a===0?(i?' V':' Ω'):'%');
+  }).join('\n');
  }
  function color(p){
   return p.id===selected?'#ff553b':!inside(p)||open(p)?'#a6afbe':result(p)?'#21ce98':'#4bbaff';
@@ -152,10 +155,10 @@
     const m=result(p);if(!m||open(p)||!inside(p))continue;
     const x=tx+p.x*image.width*scale+7,y=ty+p.y*image.height*scale+10;
     if(x<0||y<0||x>canvas.clientWidth||y>canvas.clientHeight)continue;
-    const key=Math.floor(x/66)+'/'+Math.floor(y/20);
+    const key=Math.floor(x/135)+'/'+Math.floor(y/20);
     if(occupied.has(key)&&p.id!==selected)continue;
     occupied.add(key);
-    const text=fmt(m)+' Ω';
+    const text=readingText(m);
     ctx.fillStyle='#006c57';ctx.fillRect(x,y-9,ctx.measureText(text).width+10,18);
     ctx.fillStyle='white';ctx.fillText(text,x+5,y);
    }
@@ -176,8 +179,8 @@
   $('compareScope').textContent=rect?'框选区域':chip||'整板';
   $('compareProgress').max=available.length||1;$('compareProgress').value=done;
   $('compareCount').textContent=done+' / '+available.length+' 已测量'+(rows.length>available.length?' · 排除 '+(rows.length-available.length)+' 个标准 OPEN':'');
-  $('oldValue').textContent=p?'标准 '+measurementText(p).replace(/^$/, '—')+'   /   实测 '+(measurementText({measurement:result(p)})||'—'):'选择测点查看对比';
-  $('helpText').textContent=p&&!inside(p)?'此点在测量范围外':open(p)?'标准 OPEN · 自动跳过':p&&delta(p)!=='—'?'相对标准偏差 '+delta(p):p&&!p.measurement?'无标准值，仅记录实测':'实测结果独立保存在本机';
+  $('oldValue').textContent=p?'标准 '+measurementText(p).replace(/^$/, '—')+'\n实测 '+(readingText(result(p))||'—'):'选择测点查看对比';
+  $('helpText').textContent=p&&!inside(p)?'此点在测量范围外':open(p)?'标准 OPEN · 自动跳过':p&&delta(p)!=='—'?'偏差（阻值 / 压降） '+delta(p).replace('\n',' / '):p&&!referenceReading(p)?'无标准值，仅记录实测':'实测结果独立保存在本机';
   $('boardHint').textContent=rect?'拖框重选区域，整板可取消范围':'选择芯片或在图纸上框选测点';
   $('single').hidden=live||!ready()||!allowed(p);
   $('single').textContent=p&&result(p)?'复测此点':'测此点';
@@ -205,10 +208,10 @@
    const b=buttons.get(p.id);if(!b)continue;
    const m=result(p);
    b.replaceChildren();b.classList.toggle('excluded',open(p));
-   for(const text of [p.label,fmt(p.measurement),open(p)?'排除':m?fmt(m):'未测量',delta(p)]){
+   for(const text of [p.label,fmt(referenceReading(p)),open(p)?'排除':m?fmt(m):'未测量',delta(p)]){
     const span=document.createElement('span');span.textContent=text;b.append(span);
    }
-   b.title=p.label+' · 标准 '+(measurementText(p)||'—')+' · 实测 '+(measurementText({measurement:m})||'—');
+   b.title=p.label+' · 标准 '+(measurementText(p)||'—')+' · 实测 '+(readingText(m)||'—');
    fragment.append(b);
   }
   list.replaceChildren(fragment);

@@ -43,6 +43,7 @@ impl Frames {
     }
 }
 
+mod scn { include!("scn.rs"); }
 mod mini { include!("dsl_mini.rs"); }
 
 struct Worker(Arc<AtomicBool>, Option<thread::JoinHandle<()>>);
@@ -74,15 +75,18 @@ pub fn dsl_stop(state: tauri::State<'_, Dsl>) -> Result<(), String> {
 
 #[tauri::command]
 pub fn dsl_start(state: tauri::State<'_, Dsl>, port: String, mode: Option<String>, stream: Channel<Value>) -> Result<(), String> {
+    let is_scn=mode.as_deref()==Some("scn");
     let standalone=match mode.as_deref(){
-        None|Some("aqm")=>false,
+        None|Some("aqm")|Some("scn")=>false,
         Some("mini")=>true,
         _=>return Err("未知 DSL 设备类型".into()),
     };
-    if !dsl_ports()?.contains(&port) { return Err("DSL 串口已不可用，请刷新".into()); }
+    if !dsl_ports()?.contains(&port) { return Err("测量串口已不可用，请刷新".into()); }
     let mut slot = state.0.lock().map_err(|e| e.to_string())?;
     *slot = None;
-    let settings = if standalone {
+    let settings = if is_scn {
+        serialport::new(port,115200).parity(serialport::Parity::None).timeout(Duration::from_millis(15))
+    } else if standalone {
         serialport::new(port,115200).data_bits(serialport::DataBits::Eight)
             .parity(serialport::Parity::Even).stop_bits(serialport::StopBits::One)
             .flow_control(serialport::FlowControl::None).timeout(Duration::from_millis(10))
@@ -90,25 +94,27 @@ pub fn dsl_start(state: tauri::State<'_, Dsl>, port: String, mode: Option<String
         serialport::new(port,921600).timeout(Duration::from_millis(80))
     };
     let mut device=settings
-        .open().map_err(|e| format!("请关闭占用 DSL 串口的上位机并检查设备连接。{}",e))?;
+        .open().map_err(|e| format!("请关闭占用 测量串口的上位机并检查设备连接。{}",e))?;
     #[cfg(windows)]
-    if standalone {
+    if standalone || is_scn {
         device.write_data_terminal_ready(true).map_err(|e|e.to_string())?;
-        device.write_request_to_send(false).map_err(|e|e.to_string())?;
+        device.write_request_to_send(is_scn).map_err(|e|e.to_string())?;
     }
     device.clear(serialport::ClearBuffer::Input).map_err(|e|e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
     let quit = stop.clone();
     let handle = thread::spawn(move || {
         let send=|frame| stream.send(frame).is_ok();
-        let result = if standalone {
+        let result = if is_scn {
+            scn::run(&mut *device, &quit, send)
+        } else if standalone {
             mini::run(&mut *device, &quit, send)
         } else {
             listen(&mut *device, &quit, send)
         };
         if let Err(e) = result {
             if !quit.load(Ordering::Acquire) {
-                let _ = stream.send(json!({"error":format!("DSL 通信失败：{}",e)}));
+                let _ = stream.send(json!({"error":format!("设备通信失败：{}",e)}));
             }
         }
     });
