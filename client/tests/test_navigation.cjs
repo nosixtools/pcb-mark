@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const nav=require('../src/pcb_point_detector/web/navigation.js');
+const p=(id,x,y,group)=>({id,x,y,group});
+const ring=[p('tl',.1,.1),p('tr',.9,.1),p('br',.9,.9),p('bl',.1,.9)];
+assert.deepEqual(nav.perimeterOrder(ring,100,100,true).map(p=>p.id),['tl','tr','br','bl']);
+assert.deepEqual(nav.perimeterOrder(ring,100,100,false).map(p=>p.id),['tl','bl','br','tr']);
+assert.deepEqual(nav.perimeterOrder(ring,100,100,false,'br').map(p=>p.id),['br','tr','tl','bl']);
+assert.deepEqual(ring.map(p=>p.id),['tl','tr','br','bl']);
+const chips=[p('a1',.1,.1),p('b1',.8,.1),p('a2',.1,.2),p('b2',.8,.2),p('a3',.1,.3)];
+assert.deepEqual(nav.localOrder(chips,100,100).map(p=>p.id),['a1','a2','a3','b2','b1']);
+const points=[p('c',.5,.5,'U1'),p('r',.6,.5,'U1'),p('u',.5,.4,'U1'),p('d',.5,.6,'U1'),p('l',.4,.5,'U1'),p('other',.51,.5,'U2')];
+for(const [key,id] of [['ArrowLeft','l'],['ArrowRight','r'],['ArrowUp','u'],['ArrowDown','d']])assert.equal(nav.neighbor(points,'c',key,1000,400,true).id,id);
+assert.equal(nav.neighbor(points,'c','ArrowRight',1000,400,false).id,'other');
+assert.equal(nav.neighbor(points,'l','ArrowLeft',1000,400,true),null);
+assert.equal(nav.neighbor(points,null,'ArrowRight',1000,400,true).id,'c');
+assert.equal(nav.neighbor([],null,'ArrowRight',1000,400),null);
+console.log('PASS: local order, perimeter directions, chosen start, spatial navigation, group lock, boundaries');

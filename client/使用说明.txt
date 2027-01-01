@@ -1,0 +1,18 @@
+﻿PCB Pad Marker 0.6.1  |  macOS 构建包
+
+本包包含构建源码，不包含已编译的 Mac 应用。请完整解压，保留 .github 隐藏目录。
+
+从 Windows 发起
+1. 安装 Git for Windows、GitHub CLI，在终端运行 gh auth login，选择 GitHub.com、HTTPS 并配置 Git 凭据。账号需能创建私有仓库并上传工作流，且已启用 GitHub Actions。
+2. 双击 Build-Mac.cmd，输入一个新的仓库名，例如 yourname/pcb-pad-mac-build。若 PowerShell 执行策略阻止脚本，请按本机管理要求审核脚本后执行。
+3. 确认输入 BUILD 后才会上传 mac-files.txt 列出的源码并创建私有仓库。macOS 构建可能产生 GitHub Actions 费用。仓库将保留，构建附件保留 7 天。不要在已有仓库上执行。
+4. 窗口保持打开，成功后在 dist 下按运行编号找到两个 DMG。中断时可到仓库 Actions 页下载 macOS-DMG。需要重新编译时，可在 Actions 中手动运行 Build macOS DMGs。
+
+从 Mac 本地发起
+在装有 Xcode 命令行工具、Python 3、Node.js（含 npm）和 rustup（含稳定版 Rust）的 Mac 上，
+在解压目录打开终端运行 bash build-mac.command。首次构建需要联网下载依赖，输出在 dist 目录。
+脚本会分别检查两份程序的架构、临时签名和磁盘映像完整性。
+
+安装
+x86_64 供 Intel Mac 使用，arm64 供 Apple Silicon 使用。最低 macOS 15。
+打开 DMG，把应用拖入 Applications。仅使用本地临时签名，没有 Developer ID 签名及苹果公证，系统可能阻止直接打开。

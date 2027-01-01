@@ -1,0 +1,22 @@
+name: Build macOS DMGs
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash client/build-mac.command
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-DMG
+          path: client/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+

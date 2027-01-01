@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcb-point-detector"
+version = "0.2.1"
+description = "Offline PCB screenshot candidate point detection for desktop clients"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24,<3", "opencv-python-headless>=4.8,<6"]
+
+[project.scripts]
+pcb-annotate = "pcb_point_detector.server:main"
+pcb-detect = "pcb_point_detector._engine:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pcb_point_detector = ["web/*", "web/vendor/*"]

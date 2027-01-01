@@ -1,0 +1,7 @@
+node_modules/
+web/
+src-tauri/target/
+src-tauri/binaries/*
+*.spec
+build/
+.DS_Store
