@@ -30,7 +30,7 @@
   try{commit()?.catch(failed)}catch{failed()}
  }
  function failed(){status('本机保存失败，请导出工程备份');$('libNote').textContent='无法写入图纸库，请导出工程备份。'}
- function newEntry(view){active=crypto.randomUUID();$('search').value='';display(view)}
+ function newEntry(view,id){active=id||crypto.randomUUID();$('search').value='';display(view)}
  async function closeCurrent(){
   if(!image||busy)return;
   if(!db||!active){status('图库未就绪，请稍后重试');return}
@@ -68,7 +68,7 @@
    return done(t);
   },
   suggestions:async()=>db?read(db.transaction('catalog').objectStore('catalog').getAll()):[],
-  save,commit,closeCurrent,saved:()=>savedRevision===revision,created:()=>newEntry(false),opened:()=>newEntry(true)};
+  save,commit,closeCurrent,saved:()=>savedRevision===revision,created:()=>newEntry(false),opened:options=>newEntry(!options?.edit,options?.id)};
  async function select(id,view){
   if(busy)return;
   busy=true;
@@ -145,6 +145,43 @@
  async function suggest(){
   const token=++generation;
   choices=[];cursor=0;popup.replaceChildren();
+  const add=(label,detail,fn)=>{
+   const b=document.createElement('button');b.id='choice-'+choices.length;b.setAttribute('role','option');b.textContent=label;
+   if(detail){const sub=document.createElement('small');sub.textContent=detail;b.append(sub)}
+   b.onmousedown=e=>e.preventDefault();b.onclick=fn;popup.append(b);choices.push(b);
+  };
+  if(window.pcbFiles?.searchAssets){
+   const terms=field.value.trim().split(/\s+/).map(normalize).filter(Boolean);
+   if(!terms.length||busy)return hide();
+   popup.hidden=true;
+   field.setAttribute('aria-expanded','false');
+   field.removeAttribute('aria-activedescendant');
+   await new Promise(resolve=>setTimeout(resolve,120));
+   const stale=()=>generation!==token||document.activeElement!==field||busy;
+   if(stale())return;
+   const note=document.createElement('small');
+   try{
+    const {rows,errors}=await pcbFiles.searchAssets();
+    if(stale())return;
+    const matches=rows.filter(row=>{
+     const text=normalize(row.label+' '+row.directory+' '+row.path);
+     return terms.every(t=>text.includes(t));
+    }).sort((a,b)=>b.time-a.time);
+    note.textContent=matches.length?'本地文件 · '+matches.length+' 项 · ↑ ↓ 选择，回车打开':'没有匹配的本地文件';
+    if(errors.length){note.textContent+=' · 部分目录无法读取';note.title=errors.join('\n')}
+    popup.append(note);
+    for(const row of matches){
+     add(row.label+' · '+row.name,row.directory+' · '+new Date(row.time).toLocaleString(),()=>{
+      hide();field.blur();field.value='';pcbFiles.openAsset(row);
+     });
+    }
+   }catch(e){
+    if(stale())return;
+    note.textContent='读取本地目录失败 · '+e;popup.append(note);
+   }
+   highlight();popup.hidden=false;field.setAttribute('aria-expanded','true');
+   return;
+  }
   if(!db||busy)return;
   cache??=read(db.transaction('catalog').objectStore('catalog').getAll());
   const rows=await cache;
@@ -162,11 +199,6 @@
   const caption=document.createElement('small');
   caption.textContent=terms.length?(matches.length?'匹配 '+matches.length+' 张 · ↑ ↓ 选择，回车打开':'未找到本地图纸'):(matches.length?'最近打开':'暂无本地图纸');
   popup.append(caption);
-  const add=(label,detail,fn)=>{
-   const b=document.createElement('button');b.id='choice-'+choices.length;b.setAttribute('role','option');b.textContent=label;
-   if(detail){const sub=document.createElement('small');sub.textContent=detail;b.append(sub)}
-   b.onmousedown=e=>e.preventDefault();b.onclick=fn;popup.append(b);choices.push(b);
-  };
   for(const {row} of matches.slice(0,6))add(row.title,row.name+' · '+row.count+' 个测点',()=>{hide();field.blur();select(row.id,true)});
   if(terms.length){
    const last=terms.at(-1);

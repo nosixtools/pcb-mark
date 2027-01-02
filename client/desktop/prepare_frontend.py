@@ -40,11 +40,11 @@ if(native){
 }
 '''
 p.write_text(s,encoding='utf8')
-p=target/'index.html';s=p.read_text(encoding='utf8').replace('PCB 焊盘标记','HileuPCBMarker').replace('</title>', '</title><link rel="stylesheet" href="/bench.css">').replace('0.6.1 · 本地保存','0.9.1 · 本地保存');p.write_text(s,encoding='utf8')
+p=target/'index.html';s=p.read_text(encoding='utf8').replace('PCB 焊盘标记','HileuPCBMarker').replace('</title>', '</title><link rel="stylesheet" href="/bench.css">').replace('0.6.1 · 本地保存','0.16.0 · 本地保存');p.write_text(s,encoding='utf8')
 print('Desktop frontend prepared')
-for script in ('dsl-meter.js','dsl-ui.js','footprints.js','photo-pins.js','bench.js','bench.css','device-catalog.js','repair-catalog.js','device-suggest.js','comparison.js','pcb-files.js'):
+for script in ('dsl-meter.js','dsl-ui.js','package-index.js','footprints.js','photo-pins.js','bench.js','bench.css','device-catalog.js','repair-catalog.js','device-suggest.js','comparison.js','pcb-files.js','sequence.js','board-regions.js','map-readings.js','whole-drawing.js','excel.js','report.js'):
     shutil.copyfile(root/script,target/script)
-p.write_text(p.read_text(encoding='utf8').replace('</html>','<script src="/dsl-meter.js"></script><script src="/dsl-ui.js"></script><script src="/footprints.js"></script><script src="/photo-pins.js"></script><script src="/bench.js"></script><script src="/device-catalog.js"></script><script src="/repair-catalog.js"></script><script src="/device-suggest.js"></script><script src="/comparison.js"></script><script src="/pcb-files.js"></script></html>'),encoding='utf8')
+p.write_text(p.read_text(encoding='utf8').replace('</html>','<script src="/dsl-meter.js"></script><script src="/dsl-ui.js"></script><script src="/package-index.js"></script><script src="/footprints.js"></script><script src="/photo-pins.js"></script><script src="/bench.js"></script><script src="/device-catalog.js"></script><script src="/repair-catalog.js"></script><script src="/device-suggest.js"></script><script src="/comparison.js"></script><script src="/pcb-files.js"></script><script src="/sequence.js"></script><script src="/excel.js"></script><script src="/report.js"></script><script src="/board-regions.js"></script><script src="/map-readings.js"></script><script src="/whole-drawing.js"></script></html>'),encoding='utf8')
 with (target/'style.css').open('a') as css:
     css.write("""
 #meter{background:#172633;border-bottom:1px solid #35465a;padding:7px 10px}

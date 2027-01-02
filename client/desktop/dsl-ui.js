@@ -8,7 +8,7 @@
  <button id="dslRefresh" title="刷新串口">刷新</button>
  <label>稳定 <input id="dslSeconds" type="number" min="0.1" max="30" step="0.1" value="0.5"> 秒</label>
  <button class="primary" id="dslStart">开始测量</button>
- <button id="dslSkip" hidden>跳过并记为 OPEN</button></div>
+ <button id="skipPreview" hidden>跳过预览</button><button id="dslSkip" hidden>跳过并记为 OPEN</button></div>
  <div id="dslLive" hidden><strong id="dslPoint"></strong><output id="dslValue"></output>
  <span id="dslState"></span><progress id="dslProgress" value="0" max="1"></progress></div>`;
  $('stage').before(panel);
@@ -69,13 +69,14 @@
   busy=active;document.body.classList.toggle('measuring',active);window.bench?.render();
  }
  async function stop(text){
-  session=null;start.disabled=true;msg(text);
+  window.sequenceUI?.cancel();session=null;start.disabled=true;msg(text);
   try{stopping=invoke('dsl_stop');await stopping}catch(e){msg(String(e))}
   finally{stopping=null;start.disabled=false;controls(false)}
  }
  // A point clicked mid-run temporarily takes over. Only resume after a stable OPEN.
  function measured(s,p){return s.compare?s.compare.result(p):referenceReading(p)}
  function advance(s){
+  window.sequenceUI?.cancel();
   if(s.interrupt){
    s.queue=s.resume.queue;s.index=s.resume.index;s.interrupt=false;s.resume=null;
    while(s.index<s.queue.length&&measured(s,s.queue[s.index]))s.index++;
@@ -83,9 +84,11 @@
   s.warned=false;target(s);
  }
  function arm(s,p){
-  s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);s.meter.locked=true;
+  window.sequenceUI?.cancel();
+  s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);
+  s.meter.locked=true;
   s.awaitLift=true;s.warned=false;s.released=false;
-  target(s);msg('已选 '+p.label+' · 请抬笔，等待 OPEN');
+  target(s);msg('已选 '+pointLabel(p)+' · 请抬笔，等待 OPEN');
  }
  window.acquisition={
   active:()=>!!session,
@@ -103,7 +106,7 @@
   },
   pick(p){
    const s=session;
-   if(!s||!points.includes(p))return;
+   if(!s||s.previewing||!points.includes(p))return;
    if(s.compare&&!s.compare.allowed(p)){msg('该点不在选区或标准为 OPEN，已跳过');return}
    if(s.pending||start.disabled){status('正在保存或连接，请稍候');return}
    if(!s.interrupt&&!s.single){
@@ -117,8 +120,8 @@
  function target(s){
   $('dslSkip').disabled=!s.ready;
   const p=s.queue[s.index];
-  if(!p){stop('本轮结束 · 已记录 '+s.count+(s.compare?' 个，跳过 ':' 个，其中手动 OPEN ')+s.skipped+' 个');return}
-  choosePoint(p);$('dslPoint').textContent=p.label+(s.single||s.interrupt?' · 单点测量':'  '+(s.index+1)+'/'+s.queue.length);
+  if(!p){stop('本轮结束 · 已记录 '+s.count+(s.compare?' 个，跳过 ':' 个，其中手动 OPEN ')+s.skipped+' 个').then(()=>{if(s.compare&&!s.closing)window.measureReport?.show()});return}
+  choosePoint(p);window.sequenceUI?.progress(s.index+1,s.queue.length);$('dslPoint').textContent=pointLabel(p)+(s.single||s.interrupt?' · 单点测量':'  '+(s.index+1)+'/'+s.queue.length);
   value.textContent='—';$('dslProgress').value=0;msg('等待接触');
  }
  function receive(s,frame){
@@ -131,7 +134,7 @@
    sample_count:0,captured_at:new Date().toISOString(),capture_mode:'manual'
   }}:frame.adjust?s.meter.reconsider():s.meter.feed(frame);
   if(result.next){
-   if(s.awaitLift){s.awaitLift=false;msg('请接触 '+p.label);return}
+   if(s.awaitLift){s.awaitLift=false;msg('请接触 '+pointLabel(p));return}
    advance(s);return;
   }
   if(result.idle){
@@ -148,7 +151,7 @@
   if(result.invalid||result.waiting){
    value.textContent=result.waiting?'OPEN':'—';$('dslProgress').value=(result.elapsed||0)/s.meter.duration;
    s.warned=false;
-   if((s.mini||s.scn)&&result.waiting){$('dslProgress').value=0;msg('OPEN · 等待接触或按空格跳过');return}
+   if((s.mini||s.scn)&&result.waiting){$('dslProgress').value=0;msg('OPEN · 等待接触或点击跳过');return}
    if(s.compare&&result.waiting){$('dslProgress').value=0;msg('未测量 · 请重新接触或按空格跳过');return}
    msg(result.waiting?(result.elapsed!=null?'开路确认中':'等待下一次接触'):'读数不可用，未记录');return;
   }
@@ -162,7 +165,7 @@
   // The standalone probe replies OPEN even while parked. Only a manual skip
   // should write OPEN to a reference point. Locked readings still use lift events.
   if((s.mini||s.scn)&&!frame.manualOpen&&result.record?.status==='open'){
-   value.textContent='OPEN';$('dslProgress').value=0;msg('等待接触或按空格跳过');return;
+   value.textContent='OPEN';$('dslProgress').value=0;msg('等待接触或点击跳过');return;
   }
   if(s.compare&&result.record?.status==='open'){
    value.textContent='OPEN';$('dslProgress').value=0;
@@ -204,7 +207,11 @@
     s.pending=false;start.disabled=false;msg('已记录，请抬笔');beep();
     if(s.error){stop(s.error);return}
     if(frame.manualOpen)s.skipped++;
-    if(s.single){stop('单点已保存 · '+p.label+'  '+readingText(measured(s,p)));return}
+    if(s.single){
+     const complete=s.compare&&s.compare.scope().every(q=>!s.compare.allowed(q)||s.compare.result(q));
+     stop('单点已保存 · '+pointLabel(p)+'  '+readingText(measured(s,p))).then(()=>{if(complete&&!s.closing)window.measureReport?.show()});return
+    }
+    if(s.compare&&!s.interrupt&&s.index===s.queue.length-1){advance(s);return}
     if(result.record.status==='open'||s.released){
      if(s.released)s.awaitLift=false;
      s.released=false;advance(s);
@@ -220,7 +227,7 @@
   const p=s.queue[s.index];
   if(!p||selected!==p.id)return;
   s.skipped++;
-  if(s.single){stop(p.label+(s.compare.result(p)?' · 已取消复测，保留原值':' · 已跳过，未测量'));return}
+  if(s.single){stop(pointLabel(p)+(s.compare.result(p)?' · 已取消复测，保留原值':' · 已跳过，未测量'));return}
   if(s.interrupt&&s.resume.queue[s.resume.index]===p)s.resume.index++;
   const needLift=s.awaitLift||s.meter.samples.length>0;
   s.meter=new DSLMeter.Meter(s.meter.duration/1000,s.scn);
@@ -230,13 +237,14 @@
   if(session===s)msg(needLift?'已跳过 · 请抬笔再测下一点':'已跳过 · 等待下一点');
 
  };
- $('dslSkip').title='空格键跳过当前点';
- window.addEventListener('keydown',e=>{
-  if(!session||e.code!=='Space'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||
-     e.target.closest?.('input,textarea,select,[contenteditable=true],dialog')||document.querySelector('dialog[open]'))return;
+ function hotkey(e){
+  if(!session||e.isComposing)return;
+  if(!sequenceUI.matches(e,!!session.compare))return;
   e.preventDefault();e.stopImmediatePropagation();
   if(!e.repeat)$('dslSkip').click();
- },true);
+ }
+ window.addEventListener('keydown',hotkey,true);
+ window.addEventListener('pointerdown',hotkey,true);
  start.onclick=()=>begin(false);
  async function begin(single){
   if(session){await stop('测量已停止');return}
@@ -255,12 +263,22 @@
   if(!audio){try{audio=new AudioContext()}catch{}}
   audio?.resume().catch(()=>status('提示音不可用，请查看测量状态'));
   start.disabled=true;busy=true;
+  let s;
   try{
 
    const scn=device.value==='scn';
-   const s={single,compare,scn,mini:device.value==='mini',meter:new DSLMeter.Meter(Number(seconds.value),scn),queue,index:0,count:0,skipped:0};
+   s={single,compare,scn,mini:device.value==='mini',meter:new DSLMeter.Meter(Number(seconds.value),scn),queue,index:0,count:0,skipped:0};
    localStorage.setItem('dsl.duration.v2',seconds.value);localStorage.setItem(portKey(),port.value);
-   session=s;gesture=null;setMode('select');controls(true);target(s);msg('正在打开 '+port.value+'…');
+   session=s;gesture=null;setMode('select');controls(true);target(s);
+   if(!single&&queue.length>1){
+    s.previewing=true;start.disabled=false;$('dslSkip').hidden=true;
+    msg('预览结束后开始测量');
+    await sequenceUI.preview(queue);
+    if(session!==s||s.closing)return;
+    s.previewing=false;start.disabled=true;$('dslSkip').hidden=false;
+    target(s);
+   }
+   msg('正在打开 '+port.value+'…');
    const stream=new Channel();
    stream.onmessage=frame=>{
     if(session!==s||s.closing)return;
@@ -281,7 +299,7 @@
    if(s.ready&&session===s&&!s.pending&&(!s.meter.locked||s.awaitLift))$('dslSkip').disabled=false;
    if(session===s&&!s.received)msg(port.value+(s.scn?' · 正在连接 SCN 二极管档…':s.mini?' · 正在连接独立 DSL 模块…':' 已连接 · 等待表笔接触'));
   }catch(e){await stop(String(e))}
-  finally{if(!session?.pending&&!session?.closing)start.disabled=false}
+  finally{if(session===s&&!s.pending&&!s.closing)start.disabled=false}
  };
  $('dslRefresh').onclick=refresh;
  refresh();

@@ -9,9 +9,9 @@
  document.querySelector('header>div').insertAdjacentHTML('afterend',
   '<div id="workTabs" role="group" aria-label="工作模式"><button id="makeDrawing" aria-pressed="true">图纸制作</button><button id="compareDrawing" aria-pressed="false">测量对比</button></div>');
  document.querySelector('.identity').insertAdjacentHTML('afterend',
-  '<section id="compareBar"><strong id="compareTitle"></strong><span id="compareScope"></span><progress id="compareProgress"></progress><span id="compareCount"></span><button id="newComparison">新一轮</button></section>');
+  '<section id="compareBar"><strong id="compareTitle"></strong><span id="compareScope"></span><progress id="compareProgress"></progress><span id="compareCount"></span><button id="openRecord" title="查看本软件导出的 .xlsx 测量记录">打开 Excel</button><button id="reportButton">统计表</button><button id="newComparison">新一轮</button></section>');
  document.querySelector('.bar').insertAdjacentHTML('afterbegin',
-  '<button id="compareArea">框选区域</button><button id="compareAll">整板</button><label id="showActual" class="check"><input type="checkbox" id="actualCheck" checked>实测值</label>');
+  '<button id="compareArea">框选区域</button><button id="compareAll">整板</button><label id="showActual" class="check"><input type="checkbox" id="actualCheck">实测值</label>');
  $('search').insertAdjacentHTML('afterend','<div id="compareColumns"><span>测点</span><span>标准</span><span>实测</span><span>偏差</span></div>');
  const ready=()=>loaded&&owner&&owner===library.currentId();
  function setSelect(on){
@@ -52,6 +52,7 @@
   const rows=points.filter(inside);
   if(chip)return rows.sort((a,b)=>a.group_order-b.group_order);
   if(rect){
+   if(!boardview&&window.sequenceUI?.rows())return PadNavigation.rowOrder(rows,image.width,image.height);
    const groups=new Map();
    for(const p of rows){
     const key=p.group||p;
@@ -73,6 +74,7 @@
 
   $('openProject').classList.toggle('primary',on);
   $('empty').innerHTML=on?'<span>＋</span><strong>打开标准图纸</strong><small>从本机图库选择，或打开 .pcbpoints 工程</small>':originalEmpty;
+  if(!on)window.sequenceUI?.screenHint();
   $('empty').onclick=on?()=>$('manage').click():originalClick;
   $('dslLive').hidden=true;$('search').value='';selected=null;
   session++;owner=undefined;group(null);render();requestAnimationFrame(fit);
@@ -115,7 +117,7 @@
  },true);
  canvas.addEventListener('pointercancel',()=>{if(drag){setSelect(false);draw()}});
  window.addEventListener('keydown',e=>{
-  if(!active())return;
+  if(!active()||document.querySelector('dialog[open]'))return;
   if(e.key==='Escape'&&selecting){setSelect(false);draw()}
   if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.code==='KeyX'){e.preventDefault();e.stopImmediatePropagation()}
  },true);
@@ -128,17 +130,11 @@
   return readingParts(m).join('\n');
  }
  function delta(p){
-  const standard=referenceReading(p),actual=result(p);
-  if(!actual||!standard||open(p))return '—';
-  return ['resistance_ohm','voltage_v'].map((key,i)=>{
-   const a=standard[key],b=actual[key];
-   if(!Number.isFinite(a)||!Number.isFinite(b))return '—';
-   const n=a===0?b:100*(b-a)/a;
-   return (n>0?'+':'')+Number(n.toFixed(a===0?(i?4:2):1))+(a===0?(i?' V':' Ω'):'%');
-  }).join('\n');
+  const v=window.measureReport?.assess(p);
+  return v?.parts?v.parts.join('\n'):'—';
  }
  function color(p){
-  return p.id===selected?'#ff553b':!inside(p)||open(p)?'#a6afbe':result(p)?'#21ce98':'#4bbaff';
+  return !inside(p)||open(p)?'#98a3b3':window.measureReport?.assess(p).color||'#287de0';
  }
  function overlay(){
   if(!active()||!image)return;
@@ -148,39 +144,31 @@
    const x=tx+r[0]*image.width*scale,y=ty+r[1]*image.height*scale,w=(r[2]-r[0])*image.width*scale,h=(r[3]-r[1])*image.height*scale;
    ctx.fillStyle='#1683ff14';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#087aff';ctx.lineWidth=2;ctx.setLineDash([6,3]);ctx.strokeRect(x,y,w,h);ctx.setLineDash([]);
   }
-  if($('actualCheck').checked){
-   ctx.font='600 12px Segoe UI';ctx.textBaseline='middle';
-   const occupied=new Set();
-   for(const p of points){
-    const m=result(p);if(!m||open(p)||!inside(p))continue;
-    const x=tx+p.x*image.width*scale+7,y=ty+p.y*image.height*scale+10;
-    if(x<0||y<0||x>canvas.clientWidth||y>canvas.clientHeight)continue;
-    const key=Math.floor(x/135)+'/'+Math.floor(y/20);
-    if(occupied.has(key)&&p.id!==selected)continue;
-    occupied.add(key);
-    const text=readingText(m);
-    ctx.fillStyle='#006c57';ctx.fillRect(x,y-9,ctx.measureText(text).width+10,18);
-    ctx.fillStyle='white';ctx.fillText(text,x+5,y);
-   }
-  }
+  window.measureReport?.paint(inside);
   ctx.restore();
  }
  function controls(){
   const live=window.acquisition.active();
   $('makeDrawing').disabled=$('compareDrawing').disabled=live;
-  $('dslSkip').textContent=active()?'跳过 · 空格':'跳过并记为 OPEN';
+  $('dslSkip').textContent=active()?'跳过 · 空格':'OPEN · '+(window.sequenceUI?.shortcut()||'空格');
   if(!active())return;
   if(live&&selecting)setSelect(false);
   const rows=scope(),available=rows.filter(allowed),done=available.filter(result).length;
   const p=current();
   $('compareArea').disabled=$('compareAll').disabled=live||!image;
+  $('openRecord').disabled=live;
+  $('reportButton').disabled=live||!ready()||!done;
   $('newComparison').disabled=live||!ready()||!results.size;
   $('compareTitle').textContent=[projectMeta?.brand,projectMeta?.model,projectMeta?.board,projectMeta?.location].filter(Boolean).join(' · ')||name||'尚未打开标准图纸';
   $('compareScope').textContent=rect?'框选区域':chip||'整板';
+  window.measureReport?.updateLegend();
   $('compareProgress').max=available.length||1;$('compareProgress').value=done;
   $('compareCount').textContent=done+' / '+available.length+' 已测量'+(rows.length>available.length?' · 排除 '+(rows.length-available.length)+' 个标准 OPEN':'');
   $('oldValue').textContent=p?'标准 '+measurementText(p).replace(/^$/, '—')+'\n实测 '+(readingText(result(p))||'—'):'选择测点查看对比';
   $('helpText').textContent=p&&!inside(p)?'此点在测量范围外':open(p)?'标准 OPEN · 自动跳过':p&&delta(p)!=='—'?'偏差（阻值 / 压降） '+delta(p).replace('\n',' / '):p&&!referenceReading(p)?'无标准值，仅记录实测':'实测结果独立保存在本机';
+  const verdict=p&&inside(p)&&window.measureReport?.assess(p);
+  if(verdict?.reason)$('helpText').textContent=verdict.reason;
+  $('helpText').classList.toggle('outOfRange',verdict?.key==='fail');
   $('boardHint').textContent=rect?'拖框重选区域，整板可取消范围':'选择芯片或在图纸上框选测点';
   $('single').hidden=live||!ready()||!allowed(p);
   $('single').textContent=p&&result(p)?'复测此点':'测此点';
@@ -208,10 +196,18 @@
    const b=buttons.get(p.id);if(!b)continue;
    const m=result(p);
    b.replaceChildren();b.classList.toggle('excluded',open(p));
-   for(const text of [p.label,fmt(referenceReading(p)),open(p)?'排除':m?fmt(m):'未测量',delta(p)]){
+   for(const text of [pointLabel(p),fmt(referenceReading(p)),open(p)?'排除':m?fmt(m):'未测量',delta(p)]){
     const span=document.createElement('span');span.textContent=text;b.append(span);
    }
-   b.title=p.label+' · 标准 '+(measurementText(p)||'—')+' · 实测 '+(readingText(m)||'—');
+   b.title=pointLabel(p)+' · 标准 '+(measurementText(p)||'—')+' · 实测 '+(readingText(m)||'—');
+   const v=window.measureReport?.assess(p);
+   if(v){
+    b.style.borderLeft='3px solid '+v.color;
+    if(v.reason)b.title+=' · '+v.reason;
+    if(v.key==='fail'){
+     const why=document.createElement('small');why.className='rowFault';why.textContent=v.reason;b.append(why);
+    }
+   }
    fragment.append(b);
   }
   list.replaceChildren(fragment);

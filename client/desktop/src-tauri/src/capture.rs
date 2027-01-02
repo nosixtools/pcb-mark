@@ -36,6 +36,7 @@ mod windows {
    if c.try_wait().map_err(|e|e.to_string())?.is_some(){*slot=None}
   }
   if slot.is_none(){*slot=Some(spawn()?)}
+  // PCB-Capture waits for DwmFlush before copying the visible desktop.
   match read_frame(slot.as_mut().unwrap()){
    Ok(frame)=>Ok(frame),
    Err(e)=>{
@@ -89,6 +90,61 @@ pub async fn capture_screen(app:tauri::AppHandle)->Result<tauri::ipc::Response,S
  let window=app.get_webview_window("main").ok_or("找不到主窗口")?;
  window.hide().map_err(|e|e.to_string())?;
  let result=tauri::async_runtime::spawn_blocking(region_capture).await;
- let _=window.show();let _=window.set_focus();
+ window.show().map_err(|e|e.to_string())?;
+ let _=window.unminimize();let _=window.set_focus();
  Ok(tauri::ipc::Response::new(result.map_err(|e|e.to_string())??.unwrap_or_default()))
+}
+
+// A dedicated Windows message queue receives only this explicitly registered shortcut.
+#[cfg(target_os="windows")]
+mod hotkey {
+ use std::sync::{Mutex,mpsc};
+ use tauri::Emitter;
+ #[repr(C)]
+ #[derive(Default)]
+ struct Message{window:usize,kind:u32,w:usize,l:isize,time:u32,x:i32,y:i32,private:u32}
+ #[link(name="user32")]
+ extern "system" {
+  fn RegisterHotKey(hwnd:usize,id:i32,mods:u32,key:u32)->i32;
+  fn UnregisterHotKey(hwnd:usize,id:i32)->i32;
+  fn GetMessageW(msg:*mut Message,hwnd:usize,min:u32,max:u32)->i32;
+  fn PostThreadMessageW(id:u32,msg:u32,w:usize,l:isize)->i32;
+  fn PeekMessageW(msg:*mut Message,hwnd:usize,min:u32,max:u32,remove:u32)->i32;
+ }
+ #[link(name="kernel32")]
+ extern "system" {fn GetCurrentThreadId()->u32;}
+ static CURRENT:Mutex<Option<(u32,u32,u32)>>=Mutex::new(None);
+ pub fn set(app:tauri::AppHandle,key:u32,mods:u32)->Result<bool,String>{
+  if mods>7||!((112..=135).contains(&key)||(mods&3!=0&&((65..=90).contains(&key)||(48..=57).contains(&key)))){
+   return Err("请使用功能键或 Ctrl / Alt 加字母或数字".into())
+  }
+  let mut slot=CURRENT.lock().map_err(|e|e.to_string())?;
+  if slot.is_some_and(|(k,m,_)|(k,m)==(key,mods)){return Ok(true)}
+  let (tx,rx)=mpsc::channel();
+  std::thread::spawn(move||{
+   let mut msg=Message::default();
+   // Create the queue before publishing its id. MOD_NOREPEAT suppresses key repeats.
+   unsafe {
+    PeekMessageW(&mut msg,0,0,0,0);
+    if RegisterHotKey(0,1,mods|0x4000,key)==0{let _=tx.send(0);return}
+    if tx.send(GetCurrentThreadId()).is_ok(){
+     while GetMessageW(&mut msg,0,0,0)>0{
+      if msg.kind==0x0312{let _=app.emit("capture-key",(key,mods));}
+     }
+    }
+    UnregisterHotKey(0,1);
+   }
+  });
+  let id=rx.recv().map_err(|e|e.to_string())?;
+  if id==0{return Err("截屏快捷键已被占用，请换一个组合".into())}
+  if let Some((_,_,old))=slot.replace((key,mods,id)){unsafe{PostThreadMessageW(old,0x0012,0,0);}}
+  Ok(true)
+ }
+}
+#[tauri::command]
+pub fn set_capture_key(app:tauri::AppHandle,key:u32,mods:u32)->Result<bool,String>{
+ #[cfg(target_os="windows")]
+ return hotkey::set(app,key,mods);
+ #[cfg(not(target_os="windows"))]
+ {let _=(app,key,mods);Ok(false)}
 }

@@ -34,7 +34,7 @@ await page.click('[data-tool="delete"]');await page.mouse.click(...coords);asser
 await page.click('[data-tool="add"]');await page.mouse.click(...coords);assert.equal(await page.locator('#foot rect[data-id]').count(),28);
 await page.click('#backOne');await page.click('#backOne');await page.locator('#packages button').first().click();
 console.log('PASS repair');
-await page.fill('#dslSeconds','0.5');await page.click('#dslStart');
+await page.fill('#dslSeconds','0.5');await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 const send=async frames=>{await page.evaluate(frames=>{for(const [ms,raw] of frames)window.stream.onmessage({ms:ms+31000,raw})},frames);await page.waitForTimeout(150)};
 await page.evaluate(()=>window.stream.onmessage({ms:30000,idle:true}));
 assert.match(await page.innerText('#dslState'),/等待表笔接触/);
@@ -46,7 +46,7 @@ await send([[910,'0.1,99'],[1160,'0.1,99'],[1410,'0.1,99']]);assert.equal((await
 await send([[1500,'OPEN'],[1710,'OPEN'],[1800,'0.1,99'],[2050,'0.1,99'],[2300,'0.1,99']]);
 assert.equal((await saved())[0][1],99);await send([[2400,'OPEN'],[2650,'OPEN']]);
 assert.equal(await page.innerText('#pinTitle'),'U1-02');
-await page.click('#dslStart');await page.locator('#foot rect[data-id]').first().click();await page.click('#single');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await page.locator('#foot rect[data-id]').first().click();await page.click('#single');
 await send([[0,'OPEN'],[210,'OPEN'],[300,'0.1,74'],[550,'0.1,74'],[800,'0.1,74']]);
 assert.equal((await saved())[0][1],74);assert.equal((await saved()).length,1);
 await page.reload();await page.waitForTimeout(700);assert.equal((await saved())[0][1],74);

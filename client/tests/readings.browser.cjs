@@ -1,0 +1,80 @@
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+(async()=>{
+const browser=await chromium.launch({executablePath:process.env.PCB_BROWSER,headless:true});
+try{
+const page=await browser.newPage({viewport:{width:1400,height:900}}),errors=[];
+page.on('pageerror',e=>{console.log('ERR',e);errors.push(e)});
+await page.route('http://localhost:4825/**',r=>{
+const f=path.join(process.cwd(),'desktop/web',new URL(r.request().url()).pathname.slice(1)||'index.html');
+return fs.existsSync(f)?r.fulfill({path:f}):r.abort()});
+await page.addInitScript(data=>{
+ window.__TAURI__={window:{getCurrentWindow:()=>({onCloseRequested(){}})},core:{Channel:class{},invoke:async(cmd,args)=>{
+ if(cmd==='write_pcb_asset'&&!args.id){window.png=args;return 'ok.png'}if(cmd==='dsl_ports')return ['COM1','COM3','COM68'];if(cmd==='detect_pads')return data;
+ if(cmd==='dsl_start'){window.stream=args.stream;window.opened=[args.port,args.mode]}if(cmd==='ask_discard')return true;
+ }}};
+},null);
+await page.goto('http://localhost:4825/');await page.waitForTimeout(400);
+
+page.setDefaultTimeout(5000);
+await page.setInputFiles('#drawingFile',process.argv[2]);
+await page.waitForSelector('#mapDialog[open]');
+console.log(await page.innerText('#mapCount'));
+const readings=await page.locator('#mapList input').evaluateAll(es=>es.map(e=>e.value));
+assert.equal(readings.filter(Boolean).length,44);
+assert.equal(readings.filter(x=>x==='OL').length,6);
+assert.ok(readings.includes('592')&&readings.includes('80'));
+assert.equal(readings.filter(x=>!x).length,1);
+await page.screenshot({path:'../dist/reading-review.png'});
+const archive=await page.evaluate(async()=>{name='待读数核对.png';return Array.from((await ProjectFormat.encode(pack())).bytes)});
+fs.writeFileSync('../dist/readings-review.pcbpoints',Buffer.from(archive));
+assert.equal(await page.locator('#mapUnit').count(),0);
+await page.click('#mapApply');
+assert.equal(await page.evaluate(()=>points.filter(p=>Number.isFinite(p.drawingReading?.resistance_ohm)).length),38);
+assert.equal(await page.evaluate(()=>points.some(p=>p.drawingReading&&'voltage_v' in p.drawingReading)),false);
+assert.equal(await page.evaluate(()=>measurementText(points.find(p=>p.mapReading?.text==='592'))),'592.00 Ω');
+await page.click('#backOne');
+assert.equal(await page.evaluate(()=>points.some(p=>p.drawingReading)),false);
+await page.click('#mapReview');await page.click('#mapApply');
+assert.equal(await page.evaluate(()=>points.find(p=>p.mapReading?.text==='592').drawingReading.resistance_ohm),592);
+assert.equal(await page.evaluate(()=>points.filter(p=>p.drawingReading?.status==='open').length),6);
+assert.equal(await page.isChecked('#showDrawingOhms'),true);
+const first=page.locator('#points .drawingCell').first();
+assert.equal(await first.innerText(),'未识别');
+await first.click();await page.fill('#drawingInput','0');await page.click('#drawingForm button.primary');
+assert.equal(await first.innerText(),'0 Ω');
+await page.uncheck('#showDrawingOhms');assert.equal(await first.isVisible(),false);
+await page.check('#showDrawingOhms');
+await page.evaluate(()=>choosePoint(points.find(p=>p.drawingReading?.resistance_ohm===592)));
+await page.click('#single');await page.waitForFunction(()=>window.stream);
+await page.evaluate(()=>{for(const ms of [0,250,500,750])stream.onmessage({ms,raw:'0.610,610'})});
+await page.waitForFunction(()=>!busy&&points.some(p=>p.measurement?.resistance_ohm===610),null,{timeout:3500});
+const row=page.locator('#points button').filter({hasText:'610.00'}).first();
+assert.match(await row.innerText(),/592 Ω/);
+await row.locator('.drawingCell').click();await page.fill('#drawingInput','593.5');await page.click('#drawingForm button.primary');
+assert.match(await row.innerText(),/593.5 Ω/);
+await page.click('#backOne');assert.match(await row.innerText(),/592 Ω/);
+await page.evaluate(()=>{name='图纸阻值示例.png';fit();render()});
+await row.scrollIntoViewIfNeeded();await page.evaluate(()=>{$('points').scrollTop=410});
+await page.screenshot({path:'../dist/drawing-ohms.png'});
+const archive2=await page.evaluate(async()=>Array.from((await ProjectFormat.encode(pack())).bytes));
+fs.writeFileSync('../dist/ohms-test.pcbpoints',Buffer.from(archive2));
+await page.setInputFiles('#projectFile','../dist/ohms-test.pcbpoints');
+await page.waitForFunction(()=>!busy&&points.some(p=>p.measurement?.resistance_ohm===610&&p.drawingReading?.resistance_ohm===592));
+await page.evaluate(()=>{scale=6;tx=-1100;ty=-2200;render()});
+await page.click('#saveWhole');await page.waitForFunction(()=>window.png?.data);
+const bytes=Buffer.from(await page.evaluate(()=>png.data),'base64');
+assert.ok(bytes.readUInt32BE(16)>=2800&&bytes.readUInt32BE(20)>3600);
+console.log(bytes.readUInt32BE(16),bytes.readUInt32BE(20));
+assert.deepEqual(await page.evaluate(()=>[scale,tx,ty]),[6,-1100,-2200]);
+fs.writeFileSync('../dist/whole-example.png',bytes);
+await page.evaluate(async()=>{await drawingLibrary.commit();window.png=null});
+await page.click('#compareDrawing');await page.waitForFunction(()=>comparison.ready());
+await page.click('#saveWhole');await page.waitForFunction(()=>window.png?.data);
+await page.click('#makeDrawing');await page.setInputFiles('#projectFile','../dist/readings-review.pcbpoints');
+await page.waitForFunction(()=>!busy&&points.length===94&&points.every(p=>!referenceReading(p)),null,{timeout:4500});
+await page.click('#mapReview');
+assert.equal(await page.locator('#mapList input').count(),45);
+await page.click('#mapSkip');
+assert.deepEqual(errors,[]);console.log('PASS OL, resistance only, undo, whole drawing and comparison');
+}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

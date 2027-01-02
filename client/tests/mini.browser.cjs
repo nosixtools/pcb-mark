@@ -22,11 +22,11 @@ page.setDefaultTimeout(3500);
 
 const device=page.locator('#dslDevice'),port=page.locator('#dslPort');
 assert.equal(await device.inputValue(),'aqm');assert.equal(await port.inputValue(),'COM3');
-await page.click('#dslStart');assert.deepEqual(await page.evaluate(()=>opened),['COM3','aqm']);
-await page.click('#dslStart');await device.selectOption('mini');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});assert.deepEqual(await page.evaluate(()=>opened),['COM3','aqm']);
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await device.selectOption('mini');
 assert.equal(await port.inputValue(),'');
 await port.selectOption('COM68');
-await page.click('#dslStart');assert.deepEqual(await page.evaluate(()=>opened),['COM68','mini']);
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});assert.deepEqual(await page.evaluate(()=>opened),['COM68','mini']);
 assert.ok(await device.isDisabled());assert.ok(await port.isDisabled());
 const send=async (start,raw,n)=>page.evaluate(([start,raw,n])=>{
  for(let i=0;i<n;i++)stream.onmessage({ms:start+100*i,raw});
@@ -46,11 +46,11 @@ assert.equal(await page.evaluate(()=>points[1].measurement.resistance_ohm),222);
 await send(5200,'OPEN',5);await page.keyboard.press('Space');
 await page.waitForFunction(()=>points[2].measurement?.status==='open'&&drawingLibrary.saved());
 assert.equal(await page.evaluate(()=>points[2].measurement.device),'DSL MINI');
-await page.click('#dslStart');await page.reload();await page.waitForFunction(()=>image&&!busy);
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await page.reload();await page.waitForFunction(()=>image&&!busy);
 assert.equal(await device.inputValue(),'mini');assert.equal(await port.inputValue(),'COM68');
 await device.selectOption('aqm');assert.equal(await port.inputValue(),'COM3');
 await device.selectOption('mini');await page.click('#compareDrawing');await page.waitForFunction(()=>comparison.ready());
-await page.click('#dslStart');await send(0,'OPEN',20);
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await send(0,'OPEN',20);
 assert.equal(await page.evaluate(()=>points.filter(p=>comparison.result(p)).length),0);
 await send(2000,'0.2,130',6);
 await page.waitForFunction(()=>points.some(p=>comparison.result(p)?.device==='DSL MINI'));

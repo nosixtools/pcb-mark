@@ -32,6 +32,7 @@ fn flood(m:&mut [u8],w:usize,i:usize,q:&mut Vec<usize>)->Blob{
 fn bin([r,g,b]:[u8;3])->usize{((r as usize>>4)<<8)|((g as usize>>4)<<4)|(b as usize>>4)}
 fn rgb(v:&Value)->Option<[u8;3]>{serde_json::from_value(v.clone()).ok()}
 // The palette is estimated from a sparse sample. Labels are assigned on the original pixels.
+include!("connector.rs");
 pub fn detect(im:&RgbImage,o:&Value)->Result<Value,String>{
  let start=Instant::now();
  let (iw,ih)=(im.width() as usize,im.height() as usize);
@@ -46,6 +47,18 @@ pub fn detect(im:&RgbImage,o:&Value)->Result<Value,String>{
  if mode=="sample_shape"{if let Some(arr)=o["sample_colors"].as_array(){seeds.extend(arr.iter().take(12).filter_map(rgb))}}
  if mode.starts_with("sample")&&seeds.is_empty(){return Err("请先点击焊盘取色".into())}
  let pixel=|x:usize,y:usize|im.get_pixel((x0+x) as u32,(y0+y) as u32).0;
+ if auto {
+  if let Some(pads)=connector(im,[x0,y0,w,h],min) {
+   let candidates:Vec<_>=pads.into_iter().map(|a|json!({
+    "x": (x0 as f64+(a.x+a.r) as f64/2.)/iw as f64,
+    "y": (y0 as f64+(a.y+a.b) as f64/2.)/ih as f64,
+    "bbox_px":[x0+a.x,y0+a.y,a.w(),a.h()],"candidate_id":uuid::Uuid::new_v4().to_string(),
+    "kind":"surface_pad","source":"automatic","review_status":"pending","connector_pad":true
+   })).collect();
+   return Ok(json!({"candidates":candidates,"elapsed_ms":start.elapsed().as_millis(),
+    "message":"双排连接器 · 已按焊盘中心定位。测量序号请与原图脚号核对。"}))
+  }
+ }
  let mut lut=[0u8;4096];let mut palette=vec![];
  if auto{
  let mut hist=[0usize;4096];let mut count=0;

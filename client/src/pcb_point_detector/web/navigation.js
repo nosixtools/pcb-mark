@@ -35,5 +35,17 @@ function neighbor(points,currentId,key,w,h,lockGroup=true){
  if(score<bestScore){bestScore=score;best=p;}}
  return best;
 }
-const api={localOrder,perimeterOrder,neighbor};root.PadNavigation=api;if(typeof module!=='undefined')module.exports=api;
+// Compare each pad with the row anchor so small offsets cannot chain into another row.
+function rowOrder(points,w,h){
+ const list=[...points].sort((a,b)=>a.y-b.y||a.x-b.x);
+ const rows=[];
+ for(const p of list){
+  const anchor=rows.at(-1)?.[0];
+  const height=q=>q.bbox_px?.[3]||Math.max(3,h*.006);
+  if(!anchor||(p.y-anchor.y)*h>Math.max(1,Math.min(height(anchor),height(p))*.45))rows.push([p]);
+  else rows.at(-1).push(p);
+ }
+ return rows.flatMap(row=>row.sort((a,b)=>a.x-b.x||a.y-b.y));
+}
+const api={rowOrder,localOrder,perimeterOrder,neighbor};root.PadNavigation=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

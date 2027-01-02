@@ -21,7 +21,7 @@ await page.waitForFunction(()=>!busy&&points.length===238&&drawingLibrary.saved(
 page.setDefaultTimeout(3500);
 const input=page.locator('#dslSeconds');
 const records=()=>page.evaluate(()=>points.filter(p=>p.measurement).map(p=>p.measurement));
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 assert.equal(await input.inputValue(),'0.5');
 assert.equal(await input.evaluate(el=>!!el.inert),false);
 await input.fill('0.1');
@@ -45,12 +45,12 @@ await page.waitForFunction(()=>points.filter(p=>p.measurement).length===3&&drawi
 const third=(await records())[2];
 assert.equal(third.resistance_ohm,123);assert.equal(third.required_ms,300);
 assert.ok(await skip.isDisabled());await page.waitForTimeout(720);assert.equal((await records()).length,3);
-await page.click('#dslStart');await page.reload();
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await page.reload();
 await page.waitForFunction(()=>image&&points.length===238);
 assert.equal(await input.inputValue(),'0.3');assert.equal((await records())[0].resistance_source,'manual');
-await page.click('#dslStart');await page.evaluate(()=>stream.onmessage({ms:1,idle:true,invalidStream:true}));
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});await page.evaluate(()=>stream.onmessage({ms:1,idle:true,invalidStream:true}));
 await page.waitForTimeout(750);assert.equal((await records()).length,3);
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 assert.deepEqual(errors,[]);console.log('PASS live duration, no timeout, manual OPEN, valid samples, reload and invalid stream');
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

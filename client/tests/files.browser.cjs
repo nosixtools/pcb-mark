@@ -23,7 +23,7 @@ await page.waitForFunction(()=>!busy&&points.length===238&&drawingLibrary.saved(
 page.setDefaultTimeout(3500);
 
 for(const [key,val] of Object.entries({brand:'品牌',model:'A/2',board:'主板',location:'正面'}))await page.fill('#project_'+key,val);
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 await page.keyboard.press('Space');
 await page.waitForFunction(()=>points[0].measurement?.status==='open'&&drawingLibrary.saved()&&selected===points[1].id);
 await page.click('#saveCanvas');
@@ -34,7 +34,7 @@ const bytes=Buffer.from(png.data,'base64');
 assert.equal(bytes.subarray(1,4).toString(),'PNG');
 assert.equal(bytes.readUInt32BE(16),await page.evaluate(()=>canvas.width));
 assert.equal(bytes.readUInt32BE(20),await page.evaluate(()=>canvas.height));
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 await page.click('#pictureDir');await page.waitForFunction(()=>window.opened==='pictures');
 await page.click('#drawingDir');await page.waitForFunction(()=>window.opened==='library');
 assert.equal(await page.evaluate(async()=>{
@@ -42,6 +42,18 @@ assert.equal(await page.evaluate(async()=>{
  const data=await ProjectFormat.decode(Uint8Array.from(atob(file.data),ch=>ch.charCodeAt(0)));
  return data.legacy.points[0].measurement.status;
 }),'open');
+for(const tab of ['makeDrawing','compareDrawing']){
+ await page.click('#'+tab);
+ for(const width of [980,1400]){
+  await page.setViewportSize({width,height:760});
+  for(const [id,kind] of Object.entries({recordDir:'records',pictureDir:'pictures',drawingDir:'library'})){
+   const el=page.locator('#'+id);
+   assert.ok(await el.isVisible());
+   assert.ok(await el.evaluate(b=>b.getBoundingClientRect().right<=b.closest('footer').getBoundingClientRect().right));
+   await el.click();await page.waitForFunction(k=>window.opened===k,kind);
+  }
+ }
+}
 assert.deepEqual(errors,[]);console.log('PASS make Space, PNG filename, visible dimensions, folder routing and mirror round trip');
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

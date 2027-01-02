@@ -35,11 +35,11 @@ async function check(values){
 }
 for(const [i,v] of ['苹果','iPhone 15 Pro','原主板','原位置'].entries())await fields[i].fill(v);
 await page.evaluate(()=>window.delayStop=true);
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 await select(3,'正面');
 await page.click('#dslSkip');
 await page.waitForFunction(()=>drawingLibrary.saved()&&selected===points[1].id);
-await page.click('#dslStart');
+await page.click('#dslStart');await page.evaluate(()=>{if(sequenceUI.previewing())$('skipPreview').click()});
 await page.waitForFunction(()=>!!window.finishStop);
 await select(0,'联想');
 await page.evaluate(()=>finishStop());
